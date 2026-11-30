@@ -1,0 +1,121 @@
+import { PublicProfile, Wallet } from './model';
+import { sanitizeDNA } from './avatar/dna';
+import { uid as mkUid } from './rng';
+
+// Adaptador de servidor. Hoy: «cloud» = base de datos compartida del artefacto de claude.ai (comunidad real del equipo)
+// y «local» = este navegador. Mañana: el mismo contrato sobre Nakama (cuentas, rankings, torneos, monedero, chat).
+export interface RoomApi { presence(p: Record<string, unknown>): void; onPeers(cb: (peers: any[]) => void): void; emit(topic: string, data: unknown): void; on(topic: string, cb: (data: any, from?: any) => void): void; join?(name: string): Promise<any> | any; leave?(): void }
+export interface Backend {
+  mode: 'local' | 'cloud';
+  uid: string;
+  canWrite: boolean;
+  loadPub(): Promise<PublicProfile | null>;
+  loadPriv(): Promise<Wallet | null>;
+  savePub(p: PublicProfile): Promise<void>;
+  savePriv(w: Wallet): Promise<void>;
+  subscribePlayers(cb: (ps: PublicProfile[]) => void, onErr?: (msg: string) => void): () => void;
+  room: RoomApi | null;
+  sample: any | null;
+  reset(): Promise<void>;
+}
+
+const str = (v: unknown, max: number, d = '') => (typeof v === 'string' ? v.replace(/[<>]/g, '').slice(0, max) : d);
+const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, any>) : {});
+const arr = (v: unknown) => (Array.isArray(v) ? v : []);
+
+// Lo que llega de otros jugadores no es de fiar: se limpia todo.
+export function sanitizeProfile(x: any, id?: string): PublicProfile | null {
+  const o = obj(x);
+  const uid = str(o.uid, 80) || id || '';
+  if (!uid || !str(o.nick, 18)) return null;
+  const best: PublicProfile['best'] = {};
+  for (const [k, v] of Object.entries(obj(o.best)).slice(0, 20)) best[str(k, 30)] = { s: num(obj(v).s), seed: num(obj(v).seed), at: num(obj(v).at) };
+  const ws: Record<string, number> = {};
+  for (const [k, v] of Object.entries(obj(obj(o.week).s)).slice(0, 20)) ws[str(k, 30)] = num(v);
+  const tourn: PublicProfile['tourn'] = {};
+  for (const [k, v] of Object.entries(obj(o.tourn)).slice(-12)) tourn[str(k, 40)] = { s: num(obj(v).s), at: num(obj(v).at) };
+  const resp: PublicProfile['resp'] = {};
+  for (const [k, v] of Object.entries(obj(o.resp)).slice(-40)) resp[str(k, 60)] = { s: num(obj(v).s), at: num(obj(v).at) };
+  const cd = obj(o.clubDef);
+  const st = obj(o.stats);
+  return {
+    uid, nick: str(o.nick, 18), dna: sanitizeDNA(o.dna), xp: num(o.xp), level: Math.max(1, Math.min(99, Math.floor(num(o.level, 1)))), title: str(o.title, 30, 'ti_novato'),
+    club: str(o.club, 40) || undefined,
+    clubDef: cd.id ? { id: str(cd.id, 40), name: str(cd.name, 22), color: Math.max(0, Math.min(7, Math.floor(num(cd.color)))), emblem: str(cd.emblem, 2, 'K'), founder: str(cd.founder, 80), motto: str(cd.motto, 60) } : undefined,
+    best, week: { k: str(obj(o.week).k, 10), s: ws }, tourn,
+    chal: arr(o.chal).slice(-30).map((c: any) => ({ id: str(c?.id, 60), from: str(c?.from, 80), to: str(c?.to, 80), game: str(c?.game, 30), seed: num(c?.seed), s: num(c?.s), at: num(c?.at), msg: str(c?.msg, 60) })).filter((c) => c.id && c.to),
+    resp,
+    chat: arr(o.chat).slice(-20).map((m: any) => ({ id: str(m?.id, 60), club: str(m?.club, 40), uid, t: (['emote', 'frase', 'sticker'].includes(m?.t) ? m.t : 'frase') as any, v: str(m?.v, 60), at: num(m?.at) })).filter((m) => m.id),
+    stats: { plays: num(st.plays), chalWon: num(st.chalWon), chalLost: num(st.chalLost), casinoWon: num(st.casinoWon), trophies: num(st.trophies) },
+    showcase: arr(o.showcase).slice(0, 6).map((s) => str(s, 30)), stickers: arr(o.stickers).slice(0, 40).map((s) => str(s, 30)),
+    updatedAt: num(o.updatedAt),
+  };
+}
+
+// Una escritura a la vez por documento; si llegan varias seguidas, solo se envía la última.
+function serialWriter(write: (v: any) => Promise<void>) {
+  let busy = false, pending: any = null, has = false;
+  const run = async () => {
+    if (busy || !has) return;
+    busy = true; const v = pending; has = false;
+    try { await write(v); } catch (e) { console.warn('[kgh] escritura fallida', e); }
+    busy = false; if (has) run();
+  };
+  return (v: any) => { pending = v; has = true; run(); return Promise.resolve(); };
+}
+
+function localBackend(): Backend {
+  const get = (k: string) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch { return null; } };
+  const set = (k: string, v: any) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } };
+  let id = get('kgh.uid'); if (!id) { id = mkUid('loc_'); set('kgh.uid', id); }
+  let listeners: ((ps: PublicProfile[]) => void)[] = [];
+  return {
+    mode: 'local', uid: id, canWrite: true, room: null, sample: null,
+    loadPub: async () => get('kgh.pub'),
+    loadPriv: async () => get('kgh.priv'),
+    savePub: async (p) => { set('kgh.pub', p); listeners.forEach((l) => l([p])); },
+    savePriv: async (w) => set('kgh.priv', w),
+    subscribePlayers: (cb) => { listeners.push(cb); const p = get('kgh.pub'); cb(p ? [p] : []); return () => { listeners = listeners.filter((l) => l !== cb); }; },
+    reset: async () => { try { ['kgh.pub', 'kgh.priv', 'kgh.uid'].forEach((k) => localStorage.removeItem(k)); } catch { /* */ } },
+  };
+}
+
+async function cloudBackend(): Promise<Backend | null> {
+  let C = (window as any).claude;
+  for (let i = 0; i < 20 && !(C && typeof C.use === 'function'); i++) { await new Promise((r) => setTimeout(r, 100)); C = (window as any).claude; }
+  if (!C || typeof C.use !== 'function') return null;
+  const [db, user] = await Promise.all([C.use('db'), C.use('user')]);
+  if (!db || !user) return null;
+  const id = await user.id();
+  if (!id) return null;
+  const can = await user.can?.('data.write');
+  const [room, sample] = await Promise.all([C.use('room').catch(() => null), C.use('sample').catch(() => null)]);
+  const pubRef = db.doc('players/' + id);
+  const privRef = db.doc('data/users/' + id + '/wallet');
+  let canWrite = can !== false;
+  const wPub = serialWriter(async (v) => { try { await pubRef.set(v); } catch (e: any) { if (e?.code === 'invalid_argument') canWrite = false; throw e; } });
+  const wPriv = serialWriter(async (v) => { await privRef.set(v); });
+  const b: Backend = {
+    mode: 'cloud', uid: id, get canWrite() { return canWrite; }, room, sample,
+    loadPub: async () => { const s = await pubRef.get(); return s.exists ? sanitizeProfile(s.data(), id) : null; },
+    loadPriv: async () => { const s = await privRef.get(); return s.exists ? (s.data() as any) : null; },
+    savePub: (p) => wPub(JSON.parse(JSON.stringify(p))),
+    savePriv: (w) => wPriv(JSON.parse(JSON.stringify(w))),
+    subscribePlayers: (cb, onErr) => db.collection('players').limit(500).onSnapshot(
+      (snap: any) => cb(snap.docs.map((d: any) => sanitizeProfile(d.data(), d.id)).filter(Boolean)),
+      (e: any) => onErr?.(e?.message || 'sin conexión'),
+    ),
+    reset: async () => { try { await pubRef.delete(); await privRef.delete(); } catch { /* */ } },
+  } as Backend;
+  return b;
+}
+
+export async function connectBackend(): Promise<Backend> {
+  try {
+    const timeout = new Promise<null>((r) => setTimeout(() => r(null), 11000));
+    const c = await Promise.race([cloudBackend(), timeout]);
+    if (c) return c;
+  } catch (e) { console.warn('[kgh] sin comunidad en la nube, modo local', e); }
+  return localBackend();
+}
