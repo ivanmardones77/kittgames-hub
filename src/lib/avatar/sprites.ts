@@ -8,8 +8,8 @@ export interface SpritePack {
   v: 1; name: string; level: number;
   palette: { skin: string; hair: string; top: string; top2: string; bottom: string; paint: string; paint2: string };
   portrait: string;
-  body: Record<'idle' | 'run1' | 'run2' | 'jump' | 'win', string> & Partial<Record<'run3' | 'back1' | 'back2', string>>;
-  pixel: Record<'idle' | 'run1' | 'run2' | 'jump', string> & Partial<Record<'run3', string>>;
+  body: Record<'idle' | 'run1' | 'run2' | 'jump' | 'win', string> & Partial<Record<'run3' | 'run4' | 'back1' | 'back2', string>>;
+  pixel: Record<'idle' | 'run1' | 'run2' | 'jump', string> & Partial<Record<'run3' | 'run4', string>>;
   car: string;
 }
 
@@ -45,14 +45,23 @@ async function pixelizeCanvas(src: HTMLCanvasElement): Promise<string> {
   ctx.putImageData(d, 0, 0);
   return c.toDataURL('image/png');
 }
-type Kind = 'idle' | 'run1' | 'run2' | 'run3' | 'jump' | 'win' | 'back';
+type Kind = 'idle' | 'run1' | 'run2' | 'run3' | 'run4' | 'jump' | 'win' | 'back';
 function pose(src: HTMLCanvasElement, kind: Kind): HTMLCanvasElement {
   const w = 208, h = 312; const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d')!;
   x.translate(w / 2, h);
-  // las poses ya están dibujadas (contacto, paso, salto); solo un pequeño rebote en el paso
-  if (kind === 'run2') { x.translate(0, -6); }
+  // las poses ya están dibujadas (contacto, paso, salto). «run4» es la fase de apoyo: el contacto, algo más bajo y comprimido
+  if (kind === 'run4') { x.translate(0, 5); x.scale(1.02, 0.965); }
   if (kind === 'win') { x.scale(1.03, 1.03); }
   x.drawImage(src, -w / 2, -h, w, h);
+  return c;
+}
+// La pose de paso se dibujó con la cabeza algo más grande y girada: se deshace esa diferencia para que la cabeza
+// quede exactamente igual que en el contacto y el ciclo no dé saltos (inversa de la transformación de cabeza de raster.ts).
+function alignPassing(src: HTMLCanvasElement): HTMLCanvasElement {
+  const k = src.width / 512, s = 1.04, th = (6 * Math.PI) / 180, cx = 256 * k, cy = 200 * k, ox = 257 * k, oy = 205 * k;
+  const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; const x = c.getContext('2d')!;
+  x.translate(cx, cy); x.scale(1 / s, 1 / s); x.rotate(-th); x.translate(-ox, -oy);
+  x.drawImage(src, 0, 0);
   return c;
 }
 // De espaldas solo hay una zancada: la otra se hace reflejando las piernas (mitad baja) sobre el eje del cuerpo,
@@ -81,13 +90,13 @@ async function build(d: DNA, name: string, level: number): Promise<SpritePack> {
   try {
     const [body, run, runp, runb, jump, back] = await Promise.all([composeBody(d), composeBody(d, 'run'), composeBody(d, 'runp'), composeBody(d, 'runb'), composeBody(d, 'jump'), composeBody(d, 'back')]);
     // ciclo de carrera: contacto (run) → paso (runp) → contacto 2 (runb) → paso; salto con su pose; reposo y victoria, de frente
-    const cv = { idle: pose(body, 'idle'), run1: pose(run, 'run1'), run2: pose(runp, 'run2'), run3: pose(runb, 'run3'), jump: pose(jump, 'jump'), win: pose(body, 'win') };
+    const cv = { idle: pose(body, 'idle'), run1: pose(run, 'run1'), run2: pose(alignPassing(runp), 'run2'), run3: pose(runb, 'run3'), run4: pose(run, 'run4'), jump: pose(jump, 'jump'), win: pose(body, 'win') };
     const bk1 = pose(back, 'back'), bk2 = pose(mirrorLegs(back), 'back');
-    const pix = await Promise.all([cv.idle, cv.run1, cv.run2, cv.jump, cv.run3].map(pixelizeCanvas));
+    const pix = await Promise.all([cv.idle, cv.run1, cv.run2, cv.jump, cv.run3, cv.run4].map(pixelizeCanvas));
     const [portrait, car] = await Promise.all([avatarImage(d, 'portrait', true, 160), carImage(d, level)]);
     return { v: 1, name, level, palette, portrait, car,
-      body: { idle: cv.idle.toDataURL(), run1: cv.run1.toDataURL(), run2: cv.run2.toDataURL(), run3: cv.run3.toDataURL(), jump: cv.jump.toDataURL(), win: cv.win.toDataURL(), back1: bk1.toDataURL(), back2: bk2.toDataURL() },
-      pixel: { idle: pix[0], run1: pix[1], run2: pix[2], jump: pix[3], run3: pix[4] } };
+      body: { idle: cv.idle.toDataURL(), run1: cv.run1.toDataURL(), run2: cv.run2.toDataURL(), run3: cv.run3.toDataURL(), run4: cv.run4.toDataURL(), jump: cv.jump.toDataURL(), win: cv.win.toDataURL(), back1: bk1.toDataURL(), back2: bk2.toDataURL() },
+      pixel: { idle: pix[0], run1: pix[1], run2: pix[2], jump: pix[3], run3: pix[4], run4: pix[5] } };
   } catch (e) {
     console.warn('[kgh] sprites pro fallaron, uso SVG', e);
     const bw = 208, bh = 308;

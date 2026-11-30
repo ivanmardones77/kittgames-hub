@@ -96,8 +96,8 @@
       else { ctx.fillStyle = '#E8B71A'; ctx.strokeStyle = '#131210'; ctx.lineWidth = 3; ctx.fillRect(o.x, o.y - o.h, o.w, o.h); ctx.strokeRect(o.x, o.y - o.h, o.w, o.h); ctx.beginPath(); ctx.moveTo(o.x, o.y - o.h); ctx.lineTo(o.x + o.w, o.y); ctx.moveTo(o.x + o.w, o.y - o.h); ctx.lineTo(o.x, o.y); ctx.lineWidth = 2; ctx.stroke(); }
     });
     // jugador
-    var pl = st.pl, RUNC = ['body.run1', 'body.run2', 'body.run3', 'body.run2'], key = !st.alive ? 'body.jump' : pl.jumps ? 'body.jump' : RUNC[Math.floor(pl.anim * 1.2) % 4];
-    if (!K.img(key)) key = key === 'body.run3' ? 'body.run1' : key;
+    var pl = st.pl, RUNC = ['body.run1', 'body.run4', 'body.run2', 'body.run3', 'body.run4', 'body.run2'], key = !st.alive ? 'body.jump' : pl.jumps ? 'body.jump' : RUNC[Math.floor(pl.anim * 1.6) % 6];
+    if (!K.img(key)) key = key === 'body.run2' ? 'body.run2' : 'body.run1';
     ctx.fillStyle = 'rgba(19,18,16,.25)'; ctx.beginPath(); ctx.ellipse(pl.x, GROUND + 3, 22 - Math.min(14, (GROUND - pl.y) / 10), 5, 0, 0, 7); ctx.fill();
     var img = K.img(key), hh = 112;
     if (img) { var ww = hh * (208 / 308); ctx.save(); if (!st.alive) { ctx.translate(pl.x, pl.y - hh / 2); ctx.rotate(-0.6); ctx.translate(-pl.x, -(pl.y - hh / 2)); } ctx.drawImage(img, pl.x - ww / 2, pl.y - hh + 6, ww, hh); ctx.restore(); }

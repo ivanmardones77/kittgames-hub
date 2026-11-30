@@ -103,8 +103,8 @@
     function add(path, src) { if (!src) return; jobs.push(new Promise(function (res) { var i = new Image(); i.onload = function () { K.imgs[path] = i; res(); }; i.onerror = function () { res(); }; i.src = src; })); }
     if (av) {
       add('portrait', av.portrait); add('car', av.car);
-      ['idle', 'run1', 'run2', 'run3', 'jump', 'win', 'back1', 'back2'].forEach(function (k) { add('body.' + k, av.body && av.body[k]); });
-      ['idle', 'run1', 'run2', 'run3', 'jump'].forEach(function (k) { add('pixel.' + k, av.pixel && av.pixel[k]); });
+      ['idle', 'run1', 'run2', 'run3', 'run4', 'jump', 'win', 'back1', 'back2'].forEach(function (k) { add('body.' + k, av.body && av.body[k]); });
+      ['idle', 'run1', 'run2', 'run3', 'run4', 'jump'].forEach(function (k) { add('pixel.' + k, av.pixel && av.pixel[k]); });
       if (av.palette) K.pal = av.palette;
     }
     var art = (K.opts && K.opts.art) || {};
