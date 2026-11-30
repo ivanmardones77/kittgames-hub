@@ -1,6 +1,6 @@
 // Texas Hold'em de límite fijo para 4 asientos. Motor puro: lo ejecuta el anfitrión de la mesa.
 import { mulberry32, shuffle } from '../lib/rng';
-import { Engine, SeatInfo } from './table';
+import type { Engine, SeatInfo } from './engine';
 
 export type Card = { r: number; s: number }; // r 0..12 (2..A), s 0..3
 export type HAct = { k: 'fold' | 'check' | 'call' | 'raise' };
@@ -150,6 +150,11 @@ export function holdemEngine(stake: number): Engine<HState, HAct> {
     auto: (s) => (s.phase === 'deal' ? { wait: 900, next: dealNext(s) } : s.phase === 'show' ? { wait: 5200, next: create(s.seats, s, (s.seed * 1103515245 + 12345) >>> 0, stake) } : null),
     timeout: 20000, botWait: 1100,
     seats: (s) => s.seats,
+    // cada jugador solo ve sus cartas; las de los demás, solo en el enseñe final si llegan varios
+    view: (s, seat) => {
+      const shown = s.phase === 'show' && s.folded.filter((f) => !f).length > 1;
+      return { ...s, deck: [], hole: s.hole.map((h, i) => (i === seat || (shown && !s.folded[i]) ? h : h.map(() => ({ r: -1, s: -1 })))) };
+    },
     withSeats: (s, seats) => ({ ...s, seats, stacks: s.stacks.map((v, i) => (s.seats[i]?.uid === seats[i]?.uid ? v : START * s.stake)), folded: s.folded.map((f, i) => f || s.seats[i]?.uid !== seats[i]?.uid) }),
   };
 }

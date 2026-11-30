@@ -5,30 +5,32 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { getState, useStore } from '../lib/store';
 import { DNA, sanitizeDNA } from '../lib/avatar/dna';
 
-export interface SeatInfo { uid: string; nick: string; dna: DNA; bot: boolean }
+import type { SeatInfo, Engine } from './engine';
+export type { SeatInfo, Engine } from './engine';
 export interface TableChat { id: string; uid: string; nick: string; t: 'frase' | 'emote' | 'sticker'; v: string; at: number }
 export interface Peer { uid: string; nick: string; dna: DNA }
 
-export interface Engine<S, A> {
-  /** estado nuevo (mano o partida) con estos asientos */
-  create(seats: SeatInfo[], prev: S | null, seed: number): S;
-  /** asiento que tiene que jugar ahora, o null */
-  turn(s: S): number | null;
-  /** aplica una jugada válida; si no es válida devuelve el mismo estado */
-  act(s: S, seat: number, a: A): S;
-  /** jugada del bot (o del reloj, si un humano no responde) */
-  bot(s: S, seat: number): A;
-  /** pasos automáticos (repartir la siguiente calle, sacar bola...) y cuánto esperar */
-  auto?(s: S): { wait: number; next: S } | null;
-  /** cuánto se espera a un humano antes de jugar por él */
-  timeout?: number;
-  /** cuánto «piensa» un bot */
-  botWait?: number;
-  seats(s: S): SeatInfo[];
-  withSeats(s: S, seats: SeatInfo[]): S;
-}
-
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[<>]/g, '').slice(0, n) : '');
+
+// Servidor de mesas online (Cloudflare). En el propio Worker, la misma dirección; en GitHub Pages, el de Cloudflare.
+// Dentro de claude.ai se usan las salas del artefacto y, sin conexión, todo corre en el navegador con bots.
+const CF = 'https://kittgames-hub.ivan-mardones.workers.dev';
+export function tableServer(): string | null {
+  try {
+    const o = (window as any).KGH_SERVER || localStorage.getItem('kgh_server');
+    if (o) return String(o).replace(/\/$/, '');
+  } catch { /* */ }
+  const h = location.hostname;
+  if (h.endsWith('.workers.dev')) return location.origin;
+  if (h.endsWith('github.io')) return CF;
+  return null;
+}
+const wsUrl = (base: string, mesa: string) => base.replace(/^http/, 'ws') + '/ws/mesa/' + mesa;
+export async function tableInfo(mesa: string): Promise<number | null> {
+  const b = tableServer(); if (!b) return null;
+  try { const r = await fetch(b + '/api/mesa/' + mesa + '/info'); const j = await r.json(); return typeof j.jugadores === 'number' ? j.jugadores : null; } catch { return null; }
+}
+const cleanSeats = (s: any) => (s && Array.isArray(s.seats) ? { ...s, seats: s.seats.map((x: any) => ({ ...x, uid: str(x?.uid, 80), nick: str(x?.nick, 18) || 'Jugador', dna: sanitizeDNA(x?.dna), bot: !!x?.bot })) } : s);
 
 export function useTable<S extends { v: number }, A>(game: string, tableNo: number, engine: Engine<S, A>, opts: { bots: SeatInfo[]; seatCount: number; enabled: boolean }) {
   const me = useStore((s) => s.me)!;
@@ -40,6 +42,33 @@ export function useTable<S extends { v: number }, A>(game: string, tableNo: numb
   const ref = useRef<S | null>(null); ref.current = state;
   const myUid = backend?.uid || me.uid;
   const roomName = `kgh:${game}:${tableNo}`;
+  const server = backend?.room?.join ? null : tableServer();
+  const wsRef = useRef<WebSocket | null>(null);
+  const [wsOn, setWsOn] = useState(false);
+  const [wsDown, setWsDown] = useState(false); // el servidor no responde: se juega en local con bots
+
+  // modo servidor (Cloudflare): la mesa vive en el servidor; aquí solo se envían jugadas y se pinta lo que llega
+  useEffect(() => {
+    if (!opts.enabled || !server) return;
+    let alive = true; let ws: WebSocket | null = null; let retry: any = null; let tries = 0;
+    const open = () => {
+      try { ws = new WebSocket(wsUrl(server, `${game}-${tableNo}`)); } catch { return; }
+      wsRef.current = ws;
+      ws.onopen = () => { tries = 0; setWsOn(true); setWsDown(false); ws!.send(JSON.stringify({ t: 'hello', uid: myUid, nick: me.nick, dna: me.dna })); };
+      ws.onmessage = (e) => {
+        let d: any; try { d = JSON.parse(e.data); } catch { return; }
+        if (d.t === 'state' && d.s && typeof d.s.v === 'number') setLocal(cleanSeats(d.s));
+        if (d.t === 'peers' && Array.isArray(d.list)) setPeers(d.list.filter((p: any) => p && p.uid).map((p: any) => ({ uid: str(p.uid, 80), nick: str(p.nick, 18) || 'Jugador', dna: sanitizeDNA(p.dna) })));
+        if (d.t === 'chat' && d.m) { const m = d.m; setChat((c) => [...c.slice(-30), { id: str(m.id, 40), uid: str(m.uid, 80), nick: str(m.nick, 18), t: (['frase', 'emote', 'sticker'].includes(m.t) ? m.t : 'frase'), v: str(m.v, 60), at: Date.now() }]); }
+      };
+      ws.onclose = () => { setWsOn(false); if (wsRef.current === ws) wsRef.current = null; if (tries >= 1) setWsDown(true); if (alive && tries < 6) retry = setTimeout(open, 800 * 2 ** tries++); };
+    };
+    open();
+    return () => { alive = false; clearTimeout(retry); try { ws?.close(); } catch { /* */ } };
+  }, [opts.enabled, server, game, tableNo]);
+  const wsSend = (m: unknown) => { try { wsRef.current?.readyState === 1 && wsRef.current.send(JSON.stringify(m)); } catch { /* */ } };
+  const remote = !!server && wsOn;
+  const pending = !!server && !wsOn && !wsDown; // conectando: ni se juega en local ni se manda nada
 
   // entra en la sala de la mesa
   useEffect(() => {
@@ -66,7 +95,7 @@ export function useTable<S extends { v: number }, A>(game: string, tableNo: numb
     const list = [{ uid: myUid, nick: me.nick, dna: me.dna }, ...peers.filter((p) => p.uid !== myUid)];
     return list.sort((a, b) => (a.uid < b.uid ? -1 : 1));
   }, [peers, myUid, me.nick]);
-  const isHost = !sub || humans[0]?.uid === myUid;
+  const isHost = !remote && !pending && (!sub || humans[0]?.uid === myUid);
   const isHostRef = useRef(isHost); isHostRef.current = isHost;
 
   const publish = (s: S) => { const n = { ...s, v: (ref.current?.v || 0) + 1 }; ref.current = n; setLocal(n); try { sub?.emit('table', { s: n }); } catch { /* */ } };
@@ -83,7 +112,7 @@ export function useTable<S extends { v: number }, A>(game: string, tableNo: numb
     return out;
   };
 
-  const start = (seed: number) => { if (!isHost) { try { sub?.emit('act', { uid: myUid, start: true }); } catch { /* */ } return; } publish(engine.create(seatPlan(ref.current ? engine.seats(ref.current) : null), ref.current, seed)); };
+  const start = (seed: number) => { if (remote) { wsSend({ t: 'start' }); return; } if (!isHost) { try { sub?.emit('act', { uid: myUid, start: true }); } catch { /* */ } return; } publish(engine.create(seatPlan(ref.current ? engine.seats(ref.current) : null), ref.current, seed)); };
 
   // el anfitrión recibe jugadas
   const hostActs = useRef<((d: any) => void) | null>(null);
@@ -95,7 +124,7 @@ export function useTable<S extends { v: number }, A>(game: string, tableNo: numb
     const seat = engine.seats(s).findIndex((x) => x.uid === d.uid && !x.bot); if (seat < 0) return;
     const ns = engine.act(s, seat, d.a); if (ns !== s) publish(ns);
   };
-  const act = (a: A) => { if (isHost) hostActs.current?.({ uid: myUid, a }); else try { sub?.emit('act', { uid: myUid, a }); } catch { /* */ } };
+  const act = (a: A) => { if (remote) { wsSend({ t: 'act', a }); return; } if (isHost) hostActs.current?.({ uid: myUid, a }); else try { sub?.emit('act', { uid: myUid, a }); } catch { /* */ } };
 
   // el anfitrión sienta a los que llegan (si la mesa lo permite entre manos, lo decide el motor en create)
   useEffect(() => {
@@ -120,6 +149,7 @@ export function useTable<S extends { v: number }, A>(game: string, tableNo: numb
 
   const say = (t: TableChat['t'], v: string) => {
     const m: TableChat = { id: Math.random().toString(36).slice(2, 10), uid: myUid, nick: me.nick, t, v, at: Date.now() };
+    if (remote) { wsSend({ t: 'chat', t2: t, v, id: m.id }); return; }
     setChat((c) => [...c.slice(-30), m]);
     try { sub?.emit('tchat', m); } catch { /* */ }
   };
@@ -127,7 +157,7 @@ export function useTable<S extends { v: number }, A>(game: string, tableNo: numb
   const botSay = (seat: SeatInfo, t: TableChat['t'], v: string) => { const m: TableChat = { id: Math.random().toString(36).slice(2, 10), uid: seat.uid, nick: seat.nick, t, v, at: Date.now() }; setChat((c) => [...c.slice(-30), m]); if (isHost) try { sub?.emit('tchat', m); } catch { /* */ } };
 
   const mySeat = state ? engine.seats(state).findIndex((s) => s.uid === myUid) : -1;
-  return { state, isHost, online: !!sub, humans, mySeat, myUid, start, act, chat, say, botSay };
+  return { state, isHost, online: !!sub || remote, connecting: pending, humans, mySeat, myUid, start, act, chat, say, botSay };
 }
 
 export const botSeats = (n: number): SeatInfo[] => getState().bots.slice(0, Math.max(n, 6)).map((b) => ({ uid: b.uid, nick: b.nick, dna: b.dna, bot: true }));

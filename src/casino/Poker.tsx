@@ -6,7 +6,7 @@ import { Avatar, Btn, BotTag, cx } from '../components/ui';
 import { CasinoFrame, FitBox } from './common';
 import { newSeed, fmt } from '../lib/rng';
 import { g } from '../lib/gart';
-import { useTable, botSeats } from './table';
+import { useTable, botSeats, tableServer, tableInfo } from './table';
 import { holdemEngine, HState, HAct, Card, RANKS, SUITS, toCall, betSize, best7 } from './holdem';
 import { ChatBar, useBubbles, Bubble } from './TableChat';
 
@@ -35,21 +35,30 @@ export function Poker({ back }: { back: () => void }) {
   const [table, setTable] = useState<number | null>(null);
   const online = useStore((s) => s.online);
   const w = useStore((s) => s.wallet)!;
+  // con servidor online, cuántos jugadores reales hay en cada mesa
+  const [srv, setSrv] = useState<Record<number, number | null>>({});
+  useEffect(() => {
+    if (table || !tableServer()) return;
+    let alive = true;
+    const poll = () => Promise.all(TABLES.map((t) => tableInfo(`poker-${t.n}`))).then((r) => { if (alive) setSrv(Object.fromEntries(r.map((v, i) => [TABLES[i].n, v]))); });
+    poll(); const k = setInterval(poll, 8000);
+    return () => { alive = false; clearInterval(k); };
+  }, [table]);
   if (table) return <PokerTable t={TABLES[table - 1]} back={() => setTable(null)} />;
   return <CasinoFrame id="poker" back={back}>
     <div className="max-w-[520px] mx-auto p-3">
       <div className="relative rounded-2xl overflow-hidden brut hard mb-4 p-4" style={{ backgroundImage: `url(${g('po_tapete')})`, backgroundSize: 'cover' }}>
         <div className="font-display font-black uppercase text-white text-[26px] leading-none drop-shadow">Texas Hold'em</div>
-        <p className="font-serif text-white/85 text-[14px] mt-1 max-w-[70%]">Mesas de 4. Juega con gente conectada al hub; los asientos libres los ocupan bots marcados «IA».</p>
+        <p className="font-serif text-white/85 text-[14px] mt-1 max-w-[70%]">Mesas de 4 con jugadores reales conectados. Los asientos libres los ocupan bots marcados «IA».</p>
         <img src={g('po_fichas')} alt="" className="absolute right-2 bottom-1 w-24" />
       </div>
       <div className="flex flex-col gap-3">{TABLES.map((t) => {
-        const here = online.filter((p) => p.screen === `poker:${t.n}`);
+        const here = srv[t.n] ?? online.filter((p) => p.screen === `poker:${t.n}`).length;
         const buy = 40 * t.stake;
         return <button key={t.n} onClick={() => { if (w.coins < buy) { toast(`Necesitas ${fmt(buy)} monedas para sentarte`, 'warn'); return; } setTable(t.n); }} className="brut bg-card p-3 flex items-center gap-3 text-left lift">
           <div className="w-14 h-14 rounded-full flex items-center justify-center shadow-inner" style={{ background: `radial-gradient(circle at 35% 30%, #fff8, ${t.color})` }}><img src={g('po_fichas')} alt="" className="w-10" /></div>
           <div className="flex-1"><div className="font-display font-black uppercase">{t.name}</div><div className="mono text-[11px] text-ink2">Ciegas {t.stake / 2}/{t.stake} · entrada {fmt(buy)}</div></div>
-          <div className="mono text-[11px] flex items-center gap-1 brut bg-bg2 px-2 py-1"><Users size={13} />{here.length}/4</div>
+          <div className="mono text-[11px] flex items-center gap-1 brut bg-bg2 px-2 py-1"><Users size={13} />{here}/4</div>
         </button>;
       })}</div>
     </div>
@@ -57,7 +66,7 @@ export function Poker({ back }: { back: () => void }) {
 }
 
 const POS = [{ x: 50, y: 86 }, { x: 9, y: 50 }, { x: 50, y: 12 }, { x: 91, y: 50 }]; // abajo (tú), izquierda, arriba, derecha
-const POS_H = [{ x: 50, y: 76 }, { x: 8, y: 50 }, { x: 50, y: 16 }, { x: 92, y: 50 }]; // mesa en horizontal
+const POS_H = [{ x: 50, y: 82 }, { x: 8, y: 50 }, { x: 50, y: 14 }, { x: 92, y: 50 }]; // mesa en horizontal
 // Mesa en horizontal cuando así se ve más grande (pantallas apaisadas, ordenador); en vertical en el móvil.
 function useHorizontal() {
   const calc = () => {
@@ -124,7 +133,7 @@ function PokerTable({ t, back }: { t: typeof TABLES[number]; back: () => void })
           : <img src={g('po_mesa')} alt="" className="absolute inset-0 w-full h-full object-contain" draggable={false} />}
         <div className={cx('absolute -translate-x-1/2 mono text-[10px] text-white/70 tracking-widest', horiz ? 'left-[24%] top-[12%] -rotate-12' : 'left-1/2 top-[4%]')}>{t.name.toUpperCase()} · {t.stake / 2}/{t.stake}</div>
         {/* mesa central */}
-        <div className={cx('absolute left-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-2', horiz ? 'top-[40%]' : 'top-1/2')}>
+        <div className={cx('absolute left-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-2', horiz ? 'top-[48%]' : 'top-1/2')}>
           <div className="flex gap-1">{[0, 1, 2, 3, 4].map((k) => s?.board[k] ? <motion.div key={k + '-' + s.hand} initial={{ rotateY: 90, y: -10 }} animate={{ rotateY: 0, y: 0 }}><PlayingCard c={s.board[k]} w={40} /></motion.div> : <div key={k} className="rounded-md border border-white/20 bg-black/15" style={{ width: 40, height: 56 }} />)}</div>
           <div className="flex items-center gap-1 bg-black/45 rounded-full px-3 py-1 text-white"><img src={g('po_fichas')} alt="" className="w-6" /><span className="mono text-[12px]">BOTE {fmt(pot)}</span></div>
           {s?.phase === 'show' && s.result && <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="bg-[#131210]/85 text-[#F5C542] rounded-xl px-3 py-1.5 text-center max-w-[220px]">
@@ -135,20 +144,24 @@ function PokerTable({ t, back }: { t: typeof TABLES[number]; back: () => void })
         {s && s.seats.map((seat, i) => {
           const p = (horiz ? POS_H : POS)[view(i)]; const isMe = i === T.mySeat; const turn = s.phase === 'play' && s.toAct === i;
           const reveal = s.phase === 'show' && !s.folded[i] && s.result && s.result.winners.length && s.seats.filter((_, k) => !s.folded[k]).length > 1;
-          return <div key={i} className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center" style={{ left: `${p.x}%`, top: `${p.y}%` }}>
+          // en la mesa horizontal, los de arriba y abajo llevan las cartas al lado (si no, tapan el centro)
+          const row = horiz && (view(i) === 0 || view(i) === 2);
+          return <div key={i} className={cx('absolute -translate-x-1/2 -translate-y-1/2 flex items-center', row ? 'flex-row gap-2' : 'flex-col')} style={{ left: `${p.x}%`, top: `${p.y}%` }}>
             <Bubble m={bubbles[seat.uid]} className="-top-10" />
-            <div className={cx('relative rounded-full p-0.5', turn ? 'bg-[#F5C542] shadow-[0_0_18px_#F5C542]' : winners.has(i) ? 'bg-[#A3E635]' : 'bg-white/70', s.folded[i] && 'opacity-40')}>
-              <Avatar dna={seat.dna} size={isMe ? 58 : 50} className="rounded-full" />
-              {s.dealer === i && <img src={g('po_dealer')} alt="Repartidor" className="absolute -right-2 -bottom-1 w-6 h-6" />}
+            <div className="flex flex-col items-center">
+              <div className={cx('relative rounded-full p-0.5', turn ? 'bg-[#F5C542] shadow-[0_0_18px_#F5C542]' : winners.has(i) ? 'bg-[#A3E635]' : 'bg-white/70', s.folded[i] && 'opacity-40')}>
+                <Avatar dna={seat.dna} size={isMe ? 58 : 50} className="rounded-full" />
+                {s.dealer === i && <img src={g('po_dealer')} alt="Repartidor" className="absolute -right-2 -bottom-1 w-6 h-6" />}
+              </div>
+              {turn && <div className="w-14 h-1.5 bg-black/40 rounded-full mt-0.5 overflow-hidden"><div className="h-full bg-[#F5C542]" style={{ width: `${(s.seats[i].bot ? 1 : left) * 100}%` }} /></div>}
+              <div className="mt-0.5 bg-black/60 text-white rounded-md px-1.5 py-0.5 text-center leading-tight min-w-[64px]">
+                <div className="mono text-[10px] truncate max-w-[86px]">{isMe ? 'Tú' : seat.nick}{seat.bot && <BotTag />}</div>
+                <div className="font-display font-black text-[12px] text-[#F5C542]">{fmt(s.stacks[i])}</div>
+              </div>
+              {s.last[i] && s.phase !== 'show' && <div className="mono text-[9px] mt-0.5 bg-white text-[#131210] rounded px-1">{s.last[i]}</div>}
             </div>
-            {turn && <div className="w-14 h-1.5 bg-black/40 rounded-full mt-0.5 overflow-hidden"><div className="h-full bg-[#F5C542]" style={{ width: `${(s.seats[i].bot ? 1 : left) * 100}%` }} /></div>}
-            <div className="mt-0.5 bg-black/60 text-white rounded-md px-1.5 py-0.5 text-center leading-tight min-w-[64px]">
-              <div className="mono text-[10px] truncate max-w-[86px]">{isMe ? 'Tú' : seat.nick}{seat.bot && <BotTag />}</div>
-              <div className="font-display font-black text-[12px] text-[#F5C542]">{fmt(s.stacks[i])}</div>
-            </div>
-            {s.last[i] && s.phase !== 'show' && <div className="mono text-[9px] mt-0.5 bg-white text-[#131210] rounded px-1">{s.last[i]}</div>}
-            <div className="flex gap-0.5 mt-1">{!s.folded[i] && s.hole[i].map((c, k) => isMe || reveal ? <PlayingCard key={k} c={c} w={isMe ? 40 : 30} glow={winners.has(i)} /> : <PlayingCard key={k} back w={isMe ? 40 : 24} />)}</div>
-            {s.bets[i] > 0 && <div className="absolute" style={{ [p.y > 60 ? 'top' : 'bottom']: undefined, ...(view(i) === 0 ? { top: -26 } : view(i) === 2 ? { bottom: -24 } : view(i) === 1 ? { left: 70, top: 14 } : { right: 70, top: 14 }) }}><Chips n={s.bets[i]} /></div>}
+            <div className={cx('flex gap-0.5', !row && 'mt-1')}>{!s.folded[i] && s.hole[i].map((c, k) => isMe || reveal ? <PlayingCard key={k} c={c} w={isMe ? 40 : 30} glow={winners.has(i)} /> : <PlayingCard key={k} back w={isMe ? 40 : 24} />)}</div>
+            {s.bets[i] > 0 && <div className="absolute" style={row ? (view(i) === 0 ? { top: -22, left: '50%' } : { bottom: -22, left: '50%' }) : (view(i) === 0 ? { top: -26 } : view(i) === 2 ? { bottom: -24 } : view(i) === 1 ? { left: 70, top: 14 } : { right: 70, top: 14 })}><Chips n={s.bets[i]} /></div>}
           </div>;
         })}
         {!s && <div className="absolute inset-0 flex items-center justify-center text-white mono text-[12px]">SENTÁNDOTE EN LA MESA…</div>}
