@@ -135,7 +135,10 @@
     document.body.appendChild(d);
   }
   window.addEventListener('message', function (e) {
-    var m = e.data; if (!m || m.type !== 'kgh:init') return;
+    var m = e.data;
+    // teclas que el hub reenvía cuando el foco está fuera del juego
+    if (m && m.type === 'kgh:key' && (m.kind === 'keydown' || m.kind === 'keyup')) { try { window.dispatchEvent(new KeyboardEvent(m.kind, { code: String(m.code), key: String(m.key || ''), repeat: !!m.repeat, bubbles: true })); } catch (er) {} return; }
+    if (!m || m.type !== 'kgh:init') return;
     K.inHub = true; K.avatar = m.avatar || null;
     if (m.opts && m.opts.font && window.FontFace) { try { var ff = new FontFace('Archivo', 'url(' + m.opts.font + ')', { weight: '100 900', stretch: '62% 125%' }); ff.load().then(function (f) { document.fonts.add(f); }); } catch (e) {} } if (typeof m.seed === 'number') K.seed = m.seed >>> 0; K.opts = m.opts || K.opts;
     loadImgs(K.avatar).then(go);

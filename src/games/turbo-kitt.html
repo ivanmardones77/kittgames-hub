@@ -23,7 +23,7 @@
     if (Math.abs(dx) > 30) move(dx > 0 ? 1 : -1);
     else { var p = cv.toLocal(e.clientX, e.clientY); move(p.x < W / 2 ? -1 : 1); }
   });
-  addEventListener('keydown', function (e) { if (e.code === 'ArrowLeft' || e.code === 'KeyA') move(-1); if (e.code === 'ArrowRight' || e.code === 'KeyD') move(1); });
+  addEventListener('keydown', function (e) { if (e.repeat) return; if (e.code === 'ArrowLeft' || e.code === 'KeyA') move(-1); if (e.code === 'ArrowRight' || e.code === 'KeyD') move(1); });
 
   function spawnCars() {
     var free = [0, 1, 2]; var n = R() < 0.35 + Math.min(0.35, st.t * 0.006) ? 2 : 1;
