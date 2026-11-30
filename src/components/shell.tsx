@@ -8,7 +8,7 @@ import { fmt } from '../lib/rng';
 import { ITEM } from '../lib/avatar/catalog';
 import { Ico } from './Ico';
 
-export type Screen = 'home' | 'social' | 'bazar' | 'perfil' | 'editor' | 'play' | 'bingo' | 'slots' | 'parchis' | 'poker' | 'pase' | 'misiones' | 'tienda' | 'ajustes' | 'jugador' | 'club';
+export type Screen = 'home' | 'social' | 'bazar' | 'perfil' | 'editor' | 'play' | 'bingo' | 'slots' | 'parchis' | 'poker' | 'pase' | 'misiones' | 'tienda' | 'ajustes' | 'jugador' | 'club' | 'amigos';
 export interface Nav { s: Screen; p?: any }
 
 export function Logo({ small }: { small?: boolean }) {
