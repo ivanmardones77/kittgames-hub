@@ -102,7 +102,10 @@
     P.step(ctx, dt); K.drawFx(ctx, dt);
     ctx.restore();
     K.text(ctx, String(st.score), W / 2, 50, 42, '#FFF6EC');
-    K.text(ctx, Math.round(st.speed / 3) + ' KM/H', W - 14, 96, 14, st.boost > 0 ? '#0EA5B7' : '#FFF6EC', 'right');
+    // velocidad en una pastilla con margen, para que «KM/H» no quede pegado ni cortado en el borde derecho
+    var kmh = Math.round(st.speed / 3) + ' KM/H'; ctx.font = '900 13px Archivo, system-ui, sans-serif'; var kw = ctx.measureText(kmh).width + 22;
+    ctx.fillStyle = 'rgba(19,18,16,.6)'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(W - 14 - kw, 84, kw, 24, 12); else ctx.rect(W - 14 - kw, 84, kw, 24); ctx.fill();
+    K.text(ctx, kmh, W - 14 - kw / 2, 96, 13, st.boost > 0 ? '#0EA5B7' : '#FFF6EC');
     if (coinI) { ctx.drawImage(coinI, 10, 86, 20, 20); K.text(ctx, '× ' + st.coins, 34, 96, 14, '#FFF6EC', 'left'); } else K.text(ctx, '● ' + st.coins, 14, 96, 14, '#F5C542', 'left');
     if (st.t < 3 && st.alive) K.text(ctx, 'TOCA O DESLIZA A LOS LADOS', W / 2, 620, 14, '#FFF6EC');
     cv.end();

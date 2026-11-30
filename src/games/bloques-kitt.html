@@ -21,7 +21,9 @@
   function refill() { st.tray = [0, 1, 2].map(function () { var s = SHAPES[Math.floor(R() * SHAPES.length)]; return { cells: s, c: cols[Math.floor(R() * cols.length)] }; }); }
   function fits(cells, gx, gy) { for (var i = 0; i < cells.length; i++) { var x = gx + cells[i][0], y = gy + cells[i][1]; if (x < 0 || y < 0 || x >= N || y >= N || st.board[y * N + x]) return false; } return true; }
   function anyFit(p) { for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) if (fits(p.cells, x, y)) return true; return false; }
-  function trayPos(i) { return { x: 30 + i * 105, y: 520 }; }
+  // bandeja: tres huecos de 120 px a lo ancho, con la pieza centrada y más grande (antes 20 px por casilla)
+  var TS = 27;
+  function trayPos(i, cells) { var b = cells ? bbox(cells) : { w: 0, h: 0 }; return { x: i * 120 + 60 - b.w * TS / 2, y: 562 - b.h * TS / 2 }; }
   function bbox(cells) { var w = 0, h = 0; cells.forEach(function (c) { w = Math.max(w, c[0] + 1); h = Math.max(h, c[1] + 1); }); return { w: w, h: h }; }
   function place(p, gx, gy) {
     p.cells.forEach(function (c) { st.board[(gy + c[1]) * N + gx + c[0]] = p.c; });
@@ -41,7 +43,7 @@
   }
   addEventListener('pointerdown', function (e) {
     e.preventDefault(); if (!st.alive) return; var p = cv.toLocal(e.clientX, e.clientY);
-    st.tray.forEach(function (t, i) { if (!t) return; var tp = trayPos(i); if (p.x > tp.x - 10 && p.x < tp.x + 100 && p.y > tp.y - 10 && p.y < tp.y + 110) { var b = bbox(t.cells); st.drag = { i: i, x: p.x, y: p.y, ox: (b.w * CS) / 2, oy: b.h * CS + 50 }; K.input(); } });
+    st.tray.forEach(function (t, i) { if (!t) return; if (p.x > i * 120 && p.x < i * 120 + 120 && p.y > 470) { var b = bbox(t.cells); st.drag = { i: i, x: p.x, y: p.y, ox: (b.w * CS) / 2, oy: b.h * CS + 50 }; K.input(); } });
   });
   addEventListener('pointermove', function (e) { if (!st.drag) return; var p = cv.toLocal(e.clientX, e.clientY); st.drag.x = p.x; st.drag.y = p.y; });
   addEventListener('pointerup', function () {
@@ -76,11 +78,11 @@
     var d = st.drag;
     if (d) { var t = st.tray[d.i], gx = Math.round((d.x - d.ox - BX) / CS), gy = Math.round((d.y - d.oy - BY) / CS); if (fits(t.cells, gx, gy)) t.cells.forEach(function (c) { cell(BX + (gx + c[0]) * CS, BY + (gy + c[1]) * CS, CS, t.c, 0.35); }); }
     // bandeja
-    st.tray.forEach(function (t, i) { if (!t || (d && d.i === i)) return; var tp = trayPos(i), s = 20; var ok = anyFit(t); t.cells.forEach(function (c) { cell(tp.x + c[0] * s, tp.y + c[1] * s, s, ok ? t.c : '#6B7280'); }); });
+    st.tray.forEach(function (t, i) { if (!t || (d && d.i === i)) return; var tp = trayPos(i, t.cells), s = TS; var ok = anyFit(t); t.cells.forEach(function (c) { cell(tp.x + c[0] * s, tp.y + c[1] * s, s, ok ? t.c : '#6B7280'); }); });
     if (d) { var t2 = st.tray[d.i]; t2.cells.forEach(function (c) { cell(d.x - d.ox + c[0] * CS, d.y - d.oy + c[1] * CS, CS, t2.c, 0.95); }); }
     P.step(ctx, dt); K.drawPops(ctx, dt);
     if (st.sayT > 0) K.text(ctx, String(st.score), W / 2, 112, 22, '#FFF6EC');
-    if (st.t < 4 && st.alive && !d) K.text(ctx, 'ARRASTRA LAS PIEZAS AL TABLERO', W / 2, 490, 14, '#FFF6EC');
+    if (st.t < 4 && st.alive && !d) K.text(ctx, 'ARRASTRA LAS PIEZAS AL TABLERO', W / 2, 472, 14, '#FFF6EC');
     cv.end();
   }
   reset(); requestAnimationFrame(function (ts) { last = ts; draw(0); }); K.redraw = function () { draw(0); };

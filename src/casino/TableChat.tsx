@@ -11,7 +11,7 @@ export const CASINO_FRASES = ['¡Suerte!', '¡Bien jugado!', 'Voy con todo', '¡
 
 export function chatText(m: Msg) { return m.t === 'emote' ? (ITEM[m.v]?.text || '🙂') : m.t === 'frase' ? m.v : ''; }
 
-export function ChatBar({ chat, say, online, humans }: { chat: Msg[]; say: (t: Msg['t'], v: string) => void; online: boolean; humans: Peer[] }) {
+export function ChatBar({ chat, say, online, humans, bots }: { chat: Msg[]; say: (t: Msg['t'], v: string) => void; online: boolean; humans: Peer[]; bots?: number }) {
   const w = useStore((s) => s.wallet)!;
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<'frases' | 'emotes' | 'pegatinas'>('frases');
@@ -23,7 +23,7 @@ export function ChatBar({ chat, say, online, humans }: { chat: Msg[]; say: (t: M
   const send = (t: Msg['t'], v: string) => { say(t, v); setOpen(false); };
   return <>
     <div className="flex items-center gap-2 mb-2">
-      <span className={cx('mono text-[10px] flex items-center gap-1 px-2 py-1 rounded-full', online ? 'bg-[#1F6B45] text-white' : 'bg-card text-ink2')}>{online ? <Wifi size={12} /> : <WifiOff size={12} />}{online ? `EN LÍNEA · ${humans.length} ${humans.length === 1 ? 'JUGADOR' : 'JUGADORES'}` : 'MODO LOCAL · BOTS'}</span>
+      <span className={cx('mono text-[11px] flex items-center gap-1 px-2 py-1 rounded-full', online ? 'bg-[#1F6B45] text-white' : 'bg-card text-ink2')}>{online ? <Wifi size={12} /> : <WifiOff size={12} />}{online ? (humans.length <= 1 ? `ESPERANDO JUGADORES${bots ? ` · ${bots} BOTS` : ''}` : `EN LÍNEA · ${humans.length} JUGADORES${bots ? ` · ${bots} BOTS` : ''}`) : 'MODO LOCAL · BOTS'}</span>
       <div className="flex -space-x-2">{humans.slice(0, 6).map((h) => <Avatar key={h.uid} dna={h.dna} size={24} className="brut" />)}</div>
       <button onClick={() => setOpen(true)} className="ml-auto relative brut bg-card h-9 px-3 flex items-center gap-1 mono text-[11px]" aria-label="Abrir chat de la mesa"><MessageCircle size={15} />CHAT{unread > 0 && <span className="absolute -top-2 -right-2 bg-accent text-accentInk rounded-full min-w-5 h-5 px-1 text-[10px] flex items-center justify-center">{Math.min(9, unread)}</span>}</button>
     </div>

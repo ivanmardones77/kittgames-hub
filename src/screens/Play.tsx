@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { X, RotateCcw, Swords, ShieldCheck, ShieldAlert, Trophy, Search } from 'lucide-react';
 import bridge from '../games/kgh-bridge.js?raw';
@@ -16,7 +16,8 @@ import CRATE from '../assets/art/prop_crate.webp';
 import DRONE from '../assets/art/prop_drone.webp';
 import { pick, g as gart } from '../lib/gart';
 import COIN_I from '../assets/art/i_coin.webp';
-import { useStore, recordRun, PlayCtx, RunResult, sendChallenge, allPlayers, getState, enterTournament, friendIds } from '../lib/store';
+import { useStore, recordRun, PlayCtx, RunResult, sendChallenge, allPlayers, getState, enterTournament, friendIds, friendsBoard, gameBoard, gameRank, bigRival } from '../lib/store';
+import { COVER_IMG } from '../components/Cover';
 import { buildSpritePack, SpritePack } from '../lib/avatar/sprites';
 import { GAME, RunReport, AVATAR_MODE_LABEL } from '../lib/games';
 import { Avatar, Btn, Label, Sheet, BotTag, cx } from '../components/ui';
@@ -89,6 +90,8 @@ export function PlayScreen({ p, go, back }: { p: { game: string; seed?: number; 
   const [ctx, setCtx] = useState<PlayCtx>(p.ctx);
   const frame = useRef<HTMLIFrameElement>(null);
   const mc = useRef({ t0: 0, inputs: 0, done: false });
+  const mcWait = useRef<any>(0);
+  useEffect(() => () => clearTimeout(mcWait.current), []);
   const srcdoc = useMemo(() => withBridge(GAME_SRC[p.game] || ''), [p.game]);
 
   useEffect(() => { Promise.all([buildSpritePack(me.dna, me.nick, me.level), gameArt(p.game)]).then(([pk, a]) => { setArt(a); setPack(pk); }); }, []);
@@ -101,7 +104,15 @@ export function PlayScreen({ p, go, back }: { p: { game: string; seed?: number; 
       if (m.type === 'kgh:ready') { setLoadP(1); setTimeout(() => setReady(true), 250); return; }
       if (m.type === 'kgh:hello') frame.current.contentWindow!.postMessage({ type: 'kgh:init', avatar: pack, seed, opts: { sound: w.settings.sound, mode: ctx.type, font: archivoUrl, art } }, '*');
       if (g.src) {
-        if (m.type === 'kgh:mc-hello') { mc.current = { t0: performance.now(), inputs: 0, done: false }; setLoadP(1); setTimeout(() => setReady(true), 700); if (pack.body.back1) frame.current.contentWindow!.postMessage({ type: 'kgh:avatar', back: pack.body.back1, back2: pack.body.back2, name: pack.name }, '*'); return; }
+        // El juego avisa «hola» al empezar a cargar y «listo» (kgh:mc-ready) cuando ha cargado y pintado. Si no avisa (versión
+        // antigua), a los 12 s se quita el loader igualmente.
+        if (m.type === 'kgh:mc-hello') {
+          mc.current = { t0: performance.now(), inputs: 0, done: false }; setLoadP(0.55);
+          clearTimeout(mcWait.current); mcWait.current = setTimeout(() => { setLoadP(1); setReady(true); }, 12000);
+          if (pack.body.back1) frame.current.contentWindow!.postMessage({ type: 'kgh:avatar', back: pack.body.back1, back2: pack.body.back2, name: pack.name }, '*');
+          return;
+        }
+        if (m.type === 'kgh:mc-ready') { clearTimeout(mcWait.current); mc.current.t0 = performance.now(); setLoadP(1); setTimeout(() => setReady(true), 150); return; }
         if (m.type === 'kgh:inputs') { mc.current.inputs = Math.max(mc.current.inputs, Number(m.n) || 0); return; }
         if (m.mc === 'end' && !mc.current.done) {
           mc.current.done = true;
@@ -137,6 +148,18 @@ export function PlayScreen({ p, go, back }: { p: { game: string; seed?: number; 
     return () => { window.removeEventListener('keydown', fwd); window.removeEventListener('keyup', fwd); };
   }, [ready, run, !!result]);
   const isCar = g.avatarMode === 'coche' || g.id === 'mc-race';
+  // Marco de escritorio: en pantallas anchas el juego va en una columna 9:16 (como en el móvil) con el arte del juego
+  // difuminado detrás y paneles a los lados (récord, rival y ranking de amigos). Neon Speed se queda a pantalla completa.
+  const area = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  useLayoutEffect(() => {
+    const el = area.current; if (!el) return;
+    const f = () => setBox({ w: el.clientWidth, h: el.clientHeight }); f();
+    const ro = new ResizeObserver(f); ro.observe(el); return () => ro.disconnect();
+  }, []);
+  const wide = g.id !== 'mc-race' && box.w >= 820 && box.w > box.h * 1.1;
+  const colW = wide ? Math.min(Math.round(box.h * 9 / 16), 600) : 0;
+  const side = wide ? Math.min(330, Math.floor((box.w - colW) / 2) - 40) : 0;
   const desktop = typeof matchMedia !== 'undefined' && matchMedia('(pointer: fine)').matches;
   const [hint, setHint] = useState(false);
   useEffect(() => { if (!ready || !isCar || !desktop) return; setHint(true); const t = setTimeout(() => setHint(false), 5000); return () => clearTimeout(t); }, [ready, run]);
@@ -156,7 +179,10 @@ export function PlayScreen({ p, go, back }: { p: { game: string; seed?: number; 
       <div className="text-center min-w-0"><div className="font-display font-black uppercase leading-none truncate">{g.name}</div><div className="mono text-[9px] text-[#E8B71A] truncate">{label}</div></div>
       <div className="w-10 h-10 flex items-center justify-center"><Avatar dna={me.dna} size={30} /></div>
     </div>
-    <div className="flex-1 relative">
+    <div ref={area} className="flex-1 relative overflow-hidden">
+      {wide && <div className="absolute inset-0 bg-cover bg-center scale-110 blur-2xl brightness-[.4] saturate-[1.2]" style={{ backgroundImage: `url(${COVER_IMG[g.id] || ''})` }} />}
+      {wide && side >= 210 && <DeskPanels game={g.id} ctx={ctx} side={side} col={colW} keys={isCar && desktop} />}
+      <div className={wide ? 'absolute top-0 bottom-0 left-1/2 -translate-x-1/2 shadow-[0_0_48px_rgba(0,0,0,.65)] border-x-2 border-[#EDE7D8]/20' : 'absolute inset-0'} style={wide ? { width: colW } : undefined}>
       {(!pack || !ready) && <RunLoader dna={me.dna} pack={pack} p={pack ? 0.35 + loadP * 0.65 : 0.12} title={g.name} sub={!pack ? `PREPARANDO ${AVATAR_MODE_LABEL[g.avatarMode].toUpperCase()}…` : 'CARGANDO EL JUEGO…'} />}
       {pack && (g.src
         ? <iframe key={run} ref={frame} title={g.name} src={`mc/${g.src}.html#seed=${seed}`} sandbox="allow-scripts" allow="autoplay; fullscreen" className="absolute inset-0 w-full h-full border-0" />
@@ -164,11 +190,67 @@ export function PlayScreen({ p, go, back }: { p: { game: string; seed?: number; 
       {hint && !result && <div className="absolute left-1/2 -translate-x-1/2 bottom-6 z-10 pointer-events-none flex items-center gap-2 bg-[#131210]/85 text-[#EDE7D8] px-3 py-2 rounded-full mono text-[11px]">
         <span className="flex gap-1">{['←', '→'].map((k) => <span key={k} className="w-6 h-6 rounded border-2 border-[#EDE7D8] flex items-center justify-center">{k}</span>)}</span>o<span className="flex gap-1">{['A', 'D'].map((k) => <span key={k} className="w-6 h-6 rounded border-2 border-[#EDE7D8] flex items-center justify-center">{k}</span>)}</span>para girar{g.id === 'mc-race' ? ' · ↓ / S frena' : ''}
       </div>}
+      </div>
       {result && <ResultPanel g={g.id} rep={result.rep} res={result.res} ctx={ctx} onAgain={again} onBack={back} onChallenge={() => setPicker(true)} go={go} />}
     </div>
     <RivalPicker open={picker} onClose={() => setPicker(false)} game={p.game} onPick={(uid) => { setPicker(false); if (result) sendChallenge(p.game, result.rep.seed, result.rep.score, uid, '¿Lo superas?'); }} />
   </div>;
 }
+
+// Paneles del marco de escritorio
+function DeskPanels({ game, ctx, side, col, keys }: { game: string; ctx: PlayCtx; side: number; col: number; keys: boolean }) {
+  const me = useStore((s) => s.me)!;
+  const board = useStore((s) => friendsBoard(game, s));
+  const global = useStore((s) => gameBoard(game, 'global', s));
+  const nFriends = board.length - 1;
+  const rows = (nFriends > 0 ? board.map((r) => ({ p: r.p, v: r.v })) : global.map((r) => ({ p: r.p, v: r.s }))).filter((r) => r.v > 0 || r.p.uid === me.uid);
+  const myIdx = rows.findIndex((r) => r.p.uid === me.uid);
+  const top = rows.slice(0, 7);
+  const best = me.best[game]?.s || 0;
+  const rank = gameRank(game, me.uid);
+  // rival: el del reto que contestas; si no, el amigo que va justo por delante; si no, tu gran rival
+  const chalRival = ctx.type === 'chal-answer' ? allPlayers(getState()).find((x) => x.uid === ctx.chal.from) : undefined;
+  const ahead = myIdx > 0 ? rows[myIdx - 1] : undefined;
+  const big = bigRival(getState());
+  const rival = chalRival ? { p: chalRival, v: ctx.type === 'chal-answer' ? ctx.chal.s : 0, why: 'Reto · su marca' } : ahead ? { p: ahead.p, v: ahead.v, why: nFriends > 0 ? 'Justo por delante' : 'Por delante en el ranking' } : big ? { p: big.p, v: big.p.best[game]?.s || 0, why: 'Tu gran rival' } : null;
+  const pane = 'absolute top-1/2 -translate-y-1/2 flex flex-col gap-3 text-[#EDE7D8]';
+  const card = 'bg-[#131210]/75 border-2 border-[#EDE7D8]/25 backdrop-blur p-4';
+  return <>
+    <div className={pane} style={{ width: side, right: `calc(50% + ${col / 2 + 24}px)` }}>
+      <div className={card}>
+        <div className="mono text-[11px] text-[#E8B71A]">TU RÉCORD</div>
+        <div className="font-display font-black text-[44px] leading-none tabular-nums mt-1">{best ? fmt(best) : '—'}</div>
+        <div className="mono text-[11px] text-[#C9C2B0] mt-1">{rank ? `Puesto ${rank}º en el ranking` : 'Aún sin marca: ¡estrénala!'}</div>
+      </div>
+      {rival && <div className={card}>
+        <div className="mono text-[11px] text-[#E8B71A]">TU RIVAL · {rival.why.toUpperCase()}</div>
+        <div className="flex items-center gap-3 mt-2">
+          <Avatar dna={rival.p.dna} size={52} />
+          <div className="min-w-0"><div className="font-display font-black uppercase truncate">{rival.p.nick}{rival.p.bot && <BotTag />}</div>
+            <div className="mono text-[12px] tabular-nums">{rival.v ? `${fmt(rival.v)} puntos` : 'Sin marca aquí'}</div>
+            {rival.v > best && <div className="mono text-[11px] text-[#F2A0A0]">Te saca {fmt(rival.v - best)}</div>}</div>
+        </div>
+      </div>}
+      {keys && <div className={card + ' mono text-[11px] text-[#C9C2B0]'}>← → o A D para girar{game === 'mc-race' ? ' · ↓ / S frena' : ''}</div>}
+    </div>
+    <div className={pane} style={{ width: side, left: `calc(50% + ${col / 2 + 24}px)` }}>
+      <div className={card}>
+        <div className="mono text-[11px] text-[#E8B71A] mb-2">{nFriends > 0 ? 'RANKING DE AMIGOS' : 'RANKING'}</div>
+        {top.length === 0 && <div className="font-serif text-[14px] text-[#C9C2B0]">Nadie ha jugado todavía. ¡Sé el primero!</div>}
+        <div className="flex flex-col gap-1.5">{top.map((r, i) => <div key={r.p.uid} className={cx('flex items-center gap-2 px-1.5 py-1', r.p.uid === me.uid && 'bg-[#E5391B]/30 border border-[#E5391B]')}>
+          <span className="mono text-[11px] w-5 text-right tabular-nums">{i + 1}</span>
+          <Avatar dna={r.p.dna} size={28} />
+          <span className="flex-1 min-w-0 truncate font-display font-black text-[13px] uppercase">{r.p.uid === me.uid ? 'Tú' : r.p.nick}</span>
+          <span className="mono text-[12px] tabular-nums">{fmt(r.v)}</span>
+        </div>)}</div>
+        {myIdx >= 7 && <div className="mono text-[11px] text-[#C9C2B0] mt-2">Tú vas {myIdx + 1}º · {fmt(rows[myIdx].v)}</div>}
+      </div>
+    </div>
+  </>;
+}
+
+// Nombres de las estadísticas que manda cada juego («monedas» son las cogidas en la partida, no las ganadas)
+const STAT_LABEL: Record<string, string> = { monedas: 'Recogidas', metros: 'Metros', lineas: 'Líneas', altura: 'Altura', bloques: 'Bloques', perfectos: 'Perfectos', adelantamientos: 'Adelantamientos' };
 
 function ResultPanel({ g, rep, res, ctx, onAgain, onBack, onChallenge, go }: { g: string; rep: RunReport; res: RunResult; ctx: PlayCtx; onAgain: () => void; onBack: () => void; onChallenge: () => void; go: (n: Nav) => void }) {
   const me = useStore((s) => s.me)!;
@@ -191,11 +273,11 @@ function ResultPanel({ g, rep, res, ctx, onAgain, onBack, onChallenge, go }: { g
         {res.ok ? <img src={gart('ui_verificada')} alt="" className="w-6 h-6 -my-1" /> : <ShieldAlert size={16} />}{res.ok ? 'PARTIDA VERIFICADA · CUENTA PARA RANKINGS' : `NO CUENTA: ${res.reason?.toUpperCase()}`}
       </div>
       <div className="grid grid-cols-3 gap-2 mb-4 text-center">
-        <div className="brut bg-card p-2"><div className="mono text-[9px] text-ink2">XP</div><div className="font-display font-black text-xl">+{res.xp}</div></div>
-        <div className="brut bg-card p-2"><div className="mono text-[9px] text-ink2">MONEDAS</div><div className="font-display font-black text-xl">+{res.coins}</div></div>
-        <div className="brut bg-card p-2"><div className="mono text-[9px] text-ink2">PUESTO</div><div className="font-display font-black text-xl">{res.rankAfter ? `${res.rankAfter}º` : '—'}</div></div>
+        <div className="brut bg-card p-2"><div className="mono text-[11px] text-ink2">XP</div><div className="font-display font-black text-xl">+{res.xp}</div></div>
+        <div className="brut bg-card p-2"><div className="mono text-[11px] text-ink2">MONEDAS</div><div className="font-display font-black text-xl">+{res.coins}</div></div>
+        <div className="brut bg-card p-2"><div className="mono text-[11px] text-ink2">PUESTO</div><div className="font-display font-black text-xl">{res.rankAfter ? `${res.rankAfter}º` : '—'}</div></div>
       </div>
-      {rep.stats && Object.keys(rep.stats).length > 0 && <div className="flex flex-wrap gap-2 mb-4">{Object.entries(rep.stats).slice(0, 4).map(([k, v]) => <span key={k} className="mono text-[10px] brut bg-bg2 px-2 py-1">{k}: {String(v)}</span>)}</div>}
+      {rep.stats && Object.keys(rep.stats).length > 0 && <div className="flex flex-wrap gap-2 mb-4">{Object.entries(rep.stats).slice(0, 4).map(([k, v]) => <span key={k} className="mono text-[11px] brut bg-bg2 px-2 py-1">{STAT_LABEL[k] || k}: {String(v)}</span>)}</div>}
       {res.chalOutcome === 'pending' && <p className="font-serif text-ink2 mb-3">Reto enviado. Cuando tu rival juegue con la misma semilla, verás el resultado en Social › Retos.</p>}
       <div className="flex flex-col gap-2">
         <Btn onClick={onAgain}><RotateCcw size={16} />{ctx.type === 'tourn' ? 'Otro intento' : 'Jugar otra'}</Btn>

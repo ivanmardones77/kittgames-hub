@@ -32,7 +32,7 @@ export const GAMES: GameDef[] = [
 ];
 export const GAME = Object.fromEntries(GAMES.map((g) => [g.id, g])) as Record<string, GameDef>;
 export const PLAYABLES = GAMES.filter((g) => g.kind === 'playable');
-export const AVATAR_MODE_LABEL: Record<AvatarMode, string> = { personaje: 'Tu avatar completo', coche: 'Tu coche personalizado', pixel: 'Tu avatar en pixel', mascota: 'Tu avatar como mascota', ficha: 'Tu cara en la ficha', mc: 'Gráficos MundiCash' };
+export const AVATAR_MODE_LABEL: Record<AvatarMode, string> = { personaje: 'Tu avatar completo', coche: 'Tu coche personalizado', pixel: 'Tu avatar en pixel', mascota: 'Tu avatar como mascota', ficha: 'Tu cara en la ficha', mc: 'Gráficos 3D' };
 
 export interface RunReport { game: string; score: number; durationMs: number; inputs: number; seed: number; stats?: Record<string, number> }
 
@@ -42,7 +42,7 @@ export function verifyRun(r: RunReport): { ok: boolean; reason?: string } {
   if (!g || g.kind !== 'playable') return { ok: false, reason: 'juego desconocido' };
   if (!Number.isFinite(r.score) || r.score < 0) return { ok: false, reason: 'puntuación no válida' };
   if (r.score > g.maxScore) return { ok: false, reason: 'por encima del máximo' };
-  if (r.score > 0 && r.durationMs < g.minMs) return { ok: false, reason: 'partida demasiado corta' };
+  if (r.score > 0 && r.durationMs < g.minMs) return { ok: false, reason: `partida demasiado corta (mínimo ${Math.ceil(g.minMs / 1000)} s)` };
   if (r.score > (g.maxRate * r.durationMs) / 1000 + g.par * 0.2) return { ok: false, reason: 'ritmo de puntos imposible' };
   if (r.score > g.par * 0.5 && r.inputs < 2) return { ok: false, reason: 'sin entradas del jugador' };
   return { ok: true };

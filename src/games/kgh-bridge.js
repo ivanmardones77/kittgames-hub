@@ -47,10 +47,30 @@
     }
     fit(); window.addEventListener('resize', fit);
     document.body.style.background = bg || '#131210';
+    // Relleno de las franjas: si el hueco no es 9:16 sobran bandas arriba/abajo o a los lados. En vez de color liso,
+    // se pintan con el propio juego muy reducido y ampliado (queda difuminado) y oscurecido. Se refresca cada 6 frames.
+    var amb = document.createElement('canvas'); amb.width = 18; amb.height = 32;
+    var actx = amb.getContext('2d'), ambOk = false, ambN = 0;
+    function bars() { return view.ox > 2 || view.oy > 2; }
     return {
       c: c, ctx: ctx, W: W, H: H, view: view,
-      begin: function () { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = bg || '#131210'; ctx.fillRect(0, 0, c.width, c.height); ctx.setTransform(view.scale * dpr, 0, 0, view.scale * dpr, view.ox * dpr, view.oy * dpr); ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip(); },
-      end: function () { ctx.restore(); },
+      begin: function () {
+        ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = bg || '#131210'; ctx.fillRect(0, 0, c.width, c.height);
+        if (ambOk && bars()) {
+          var cw = c.width, ch = c.height, k = Math.max(cw / amb.width, ch / amb.height);
+          ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(amb, (cw - amb.width * k) / 2, (ch - amb.height * k) / 2, amb.width * k, amb.height * k);
+          ctx.fillStyle = 'rgba(12,10,24,.42)'; ctx.fillRect(0, 0, cw, ch);
+          // sombra suave alrededor del juego para separarlo del relleno
+          ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = 24 * dpr; ctx.fillStyle = bg || '#131210';
+          ctx.fillRect(view.ox * dpr, view.oy * dpr, W * view.scale * dpr, H * view.scale * dpr); ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
+        }
+        ctx.setTransform(view.scale * dpr, 0, 0, view.scale * dpr, view.ox * dpr, view.oy * dpr); ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
+      },
+      end: function () {
+        ctx.restore();
+        if (bars() && (ambN++ % 6 === 0)) { try { actx.drawImage(c, view.ox * dpr, view.oy * dpr, W * view.scale * dpr, H * view.scale * dpr, 0, 0, amb.width, amb.height); ambOk = true; } catch (e) {} }
+      },
       toLocal: function (x, y) { return { x: (x - view.ox) / view.scale, y: (y - view.oy) / view.scale }; },
     };
   };

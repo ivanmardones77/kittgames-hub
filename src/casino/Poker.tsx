@@ -126,7 +126,7 @@ function PokerTable({ t, back }: { t: typeof TABLES[number]; back: () => void })
 
   return <CasinoFrame id="poker" back={back} fit>
     <div className={cx('flex-1 min-h-0 flex flex-col w-full mx-auto px-3 pt-2', horiz ? 'max-w-[980px]' : 'max-w-[560px]')}>
-      <ChatBar chat={T.chat} say={T.say} online={T.online} humans={T.humans} />
+      <ChatBar chat={T.chat} say={T.say} online={T.online} humans={T.humans} bots={T.state ? (T.state as any).seats?.filter((x: any) => x.bot).length : undefined} />
       <FitBox w={TW} h={TH}><div className="relative w-full h-full">
         {horiz
           ? <img src={g('po_mesa')} alt="" className="absolute object-contain" style={{ width: 440, height: 680, left: 120, top: -120, transform: 'rotate(90deg)' }} draggable={false} />

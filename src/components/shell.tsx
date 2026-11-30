@@ -23,7 +23,7 @@ export function TopBar({ go }: { go: (n: Nav) => void }) {
   if (!me || !w) return null;
   const lv = levelFromXp(me.xp);
   return <header className="sticky top-0 z-40 bg-bg/95 backdrop-blur border-b-2 border-line">
-    <div className="max-w-[560px] mx-auto flex items-center justify-between gap-2 px-3 h-[60px]">
+    <div className="max-w-[560px] lg:max-w-[1320px] mx-auto flex items-center justify-between gap-2 px-3 h-[60px]">
       <button onClick={() => go({ s: 'home' })} aria-label="Inicio"><Logo /></button>
       <div className="flex items-center gap-1.5">
         <button onClick={() => go({ s: 'tienda' })} className="flex items-center gap-1 brut bg-card px-2 h-9 mono text-[12px]" aria-label={`${w.coins} monedas`}><CoinIcon />{fmt(w.coins)}</button>

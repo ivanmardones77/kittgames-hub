@@ -71,11 +71,11 @@ export function Parchis({ back }: { back: () => void }) {
         <div className="mb-3"><BetPicker value={bet} options={[50, 100, 200, 500]} onChange={setBet} /></div>
         <Btn className="w-full !min-h-[56px]" onClick={sit} disabled={w.coins < bet}>Sentarse · {bet}</Btn>
     </div>}
-    {inTable && <div className="flex-1 min-h-0 flex flex-col w-full max-w-[560px] mx-auto px-3 pt-2">
-      <ChatBar chat={T.chat} say={T.say} online={T.online} humans={T.humans} />
+    {inTable && <div className="flex-1 min-h-0 flex flex-col w-full max-w-[560px] lg:max-w-[900px] mx-auto px-3 pt-2">
+      <ChatBar chat={T.chat} say={T.say} online={T.online} humans={T.humans} bots={g ? g.seats.filter((x) => x.bot).length : undefined} />
       {!g && <div className="brut bg-card p-6 text-center font-serif text-ink2">Preparando la mesa…</div>}
       {g && <>
-        <FitBox w={400} h={400} max={1.6}>
+        <FitBox w={400} h={400} max={2.4}>
         <div className="absolute inset-0 rounded-xl shadow-[0_8px_20px_rgba(0,0,0,.45)]" style={{ backgroundImage: `url(${gart('pa_mesa')})`, backgroundSize: 'cover' }} />
         <div className="absolute left-[10px] top-[10px] w-[380px] h-[380px] border-2 border-[#131210] bg-[#F4F1EA]">
           <svg viewBox="0 0 380 380" className="absolute inset-0 w-full h-full">

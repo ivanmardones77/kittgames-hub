@@ -77,7 +77,34 @@ export function Home({ go, openGame }: { go: (n: Nav) => void; openGame: (id: st
   ];
   const sl = slides[slide];
 
-  return <div className="max-w-[560px] mx-auto px-3 pb-28 pt-3">
+  // Comunidad + liga: en el móvil va al final; en pantallas anchas (≥1024 px) en la columna izquierda.
+  // Con ≥1280 px se añade una columna derecha con el torneo y la liga.
+  const community = <>
+    <H n="02" right={<button onClick={() => go({ s: 'social', p: { tab: 'ranking' } })} className="mono text-[11px] text-accent">Ver ranking →</button>}>Comunidad</H>
+    <div className="brut bg-card p-3 mb-3">
+      <Label className="mb-2">{mode === 'cloud' ? `${online.length || 1} conectado${online.length === 1 ? '' : 's'} ahora` : mode === 'cf' ? `${players.filter((p) => !p.bot).length} jugadores en la comunidad` : 'Modo local · la comunidad real aparece al abrirlo en claude.ai'}</Label>
+      <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1 lg:grid lg:grid-cols-3 lg:overflow-visible">
+        {players.filter((p) => p.uid !== me.uid).slice(0, 14).map((p) => <button key={p.uid} onClick={() => go({ s: 'jugador', p: { uid: p.uid } })} className="flex flex-col items-center gap-1 shrink-0 w-[58px] lg:w-auto">
+          <div className="relative"><Avatar dna={p.dna} size={52} className="brut" />{online.some((o) => o.uid === p.uid) && <span className="absolute -top-1 -right-1 w-3 h-3 bg-[#22C55E] border-2 border-[#131210]" />}</div>
+          <span className="mono text-[10px] truncate w-full text-center">{p.nick}{p.bot && <BotTag />}</span>
+        </button>)}
+      </div>
+    </div>
+    <button onClick={() => go({ s: 'social', p: { tab: 'ligas' } })} className="w-full brut hard-sm lift bg-card p-3 flex items-center gap-3 text-left">
+      <div className="w-12 h-12 brut flex items-center justify-center font-display font-black text-[#131210]" style={{ background: div.color }}>{div.name[0]}</div>
+      <div className="flex-1"><div className="font-display font-black uppercase leading-none">Liga {div.name}</div><div className="mono text-[11px] text-ink2 mt-1">{myLp} puntos esta semana · se reinicia el lunes</div></div>
+      <ChevronRight />
+    </button>
+  </>;
+  const tBoard = tournamentBoard(sprint).slice(0, 5);
+
+  return <div className="max-w-[560px] lg:max-w-[1320px] mx-auto px-3 pb-28 pt-3 lg:grid lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[minmax(260px,320px)_minmax(0,1fr)_minmax(260px,320px)] lg:gap-6 lg:items-start">
+    {/* Columna izquierda (solo pantallas anchas): amigos y comunidad */}
+    <aside className="hidden lg:flex flex-col sticky top-[72px]">
+      <FriendsStrip go={go} />
+      {community}
+    </aside>
+    <div className="min-w-0">
     {/* Carrusel */}
     <div className="relative h-[178px] mb-3">
       <AnimatePresence mode="wait">
@@ -105,8 +132,8 @@ export function Home({ go, openGame }: { go: (n: Nav) => void; openGame: (id: st
       </button>)}
     </div>
 
-    {/* Amigos y rivales */}
-    <FriendsStrip go={go} />
+    {/* Amigos y rivales (en pantallas anchas va en la columna izquierda) */}
+    <div className="lg:hidden"><FriendsStrip go={go} /></div>
 
     {/* Cinta en vivo */}
     <div className="brut bg-card overflow-hidden flex items-center mb-4">
@@ -133,24 +160,32 @@ export function Home({ go, openGame }: { go: (n: Nav) => void; openGame: (id: st
       <div className="flex-1 text-white"><div className="font-display font-black uppercase leading-none">Juegos de MundiCash</div><div className="font-serif text-[13px] opacity-85">Una sección aparte. Aquí iremos subiendo más juegos.</div></div>
     </div>}
     <H n="01" right={<span className="mono text-[11px] text-ink2">{list.length} juegos</span>}>{cat === 'mundicash' ? 'MundiCash' : 'Tus juegos'}</H>
-    <div className="grid grid-cols-3 gap-x-2.5 gap-y-4 mb-7">{list.map((g) => <Cartridge key={g.id} g={g} dna={me.dna} level={me.level} onClick={() => openGame(g.id)} small />)}</div>
+    <div className="grid grid-cols-3 sm:grid-cols-4 xl:grid-cols-5 gap-x-2.5 gap-y-4 mb-7">{list.map((g) => <Cartridge key={g.id} g={g} dna={me.dna} level={me.level} onClick={() => openGame(g.id)} small />)}</div>
 
-    {/* Online */}
-    <H n="02" right={<button onClick={() => go({ s: 'social', p: { tab: 'ranking' } })} className="mono text-[11px] text-accent">Ver ranking →</button>}>Comunidad</H>
-    <div className="brut bg-card p-3 mb-3">
-      <Label className="mb-2">{mode === 'cloud' ? `${online.length || 1} conectado${online.length === 1 ? '' : 's'} ahora` : mode === 'cf' ? `${players.filter((p) => !p.bot).length} jugadores en la comunidad` : 'Modo local · la comunidad real aparece al abrirlo en claude.ai'}</Label>
-      <div className="flex gap-3 overflow-x-auto no-scrollbar pb-1">
-        {players.filter((p) => p.uid !== me.uid).slice(0, 14).map((p) => <button key={p.uid} onClick={() => go({ s: 'jugador', p: { uid: p.uid } })} className="flex flex-col items-center gap-1 shrink-0 w-[58px]">
-          <div className="relative"><Avatar dna={p.dna} size={52} className="brut" />{online.some((o) => o.uid === p.uid) && <span className="absolute -top-1 -right-1 w-3 h-3 bg-[#22C55E] border-2 border-[#131210]" />}</div>
-          <span className="mono text-[9px] truncate w-full text-center">{p.nick}{p.bot && <BotTag />}</span>
-        </button>)}
-      </div>
+    {/* Online (en pantallas anchas va en la columna izquierda) */}
+    <div className="lg:hidden">{community}</div>
     </div>
-    <button onClick={() => go({ s: 'social', p: { tab: 'ligas' } })} className="w-full brut hard-sm lift bg-card p-3 flex items-center gap-3 text-left">
-      <div className="w-12 h-12 brut flex items-center justify-center font-display font-black text-[#131210]" style={{ background: div.color }}>{div.name[0]}</div>
-      <div className="flex-1"><div className="font-display font-black uppercase leading-none">Liga {div.name}</div><div className="mono text-[10px] text-ink2 mt-1">{myLp} puntos esta semana · se reinicia el lunes</div></div>
-      <ChevronRight />
-    </button>
+
+    {/* Columna derecha (solo pantallas muy anchas, ≥1280 px): torneo y liga */}
+    <aside className="hidden xl:flex flex-col gap-4 sticky top-[72px]">
+      <button onClick={() => go({ s: 'social', p: { tab: 'torneos' } })} className="brut hard text-left overflow-hidden lift" style={{ background: sprint.color, color: '#131210' }}>
+        <div className="p-3 flex items-center gap-3">
+          <Cover id={sprint.game} dna={me.dna} level={me.level} px={72} className="w-[72px] h-[72px] brut shrink-0" />
+          <div className="min-w-0"><div className="mono text-[11px] opacity-80">TORNEO · TERMINA EN {fmtLeft(sprint.end - now).toUpperCase()}</div><div className="font-display font-black uppercase leading-none text-[18px]">{sprint.name}</div><div className="mono text-[11px] mt-1">{GAME[sprint.game].name}</div></div>
+        </div>
+        <div className="bg-[#131210]/85 text-[#EDE7D8] px-3 py-2 flex flex-col gap-1">
+          {tBoard.length === 0 && <div className="font-serif text-[13px]">Nadie ha jugado aún. ¡Estrena el podio!</div>}
+          {tBoard.map((r, i) => <div key={r.p.uid} className="flex items-center gap-2"><span className="mono text-[11px] w-4">{i + 1}</span><Avatar dna={r.p.dna} size={24} /><span className="flex-1 truncate font-display font-black text-[12px] uppercase">{r.p.uid === me.uid ? 'Tú' : r.p.nick}</span><span className="mono text-[11px] tabular-nums">{fmt(r.s)}</span></div>)}
+        </div>
+      </button>
+      <div className="brut bg-card p-3">
+        <Label className="mb-2">Liga semanal · top 5</Label>
+        <div className="flex flex-col gap-1.5">{league.slice(0, 5).map((r, i) => <button key={r.p.uid} onClick={() => go({ s: 'jugador', p: { uid: r.p.uid } })} className={cx('flex items-center gap-2 text-left px-1 py-0.5', r.p.uid === me.uid && 'bg-accent/20')}>
+          <span className="mono text-[11px] w-4">{i + 1}</span><Avatar dna={r.p.dna} size={28} /><span className="flex-1 truncate font-display font-black text-[13px] uppercase">{r.p.uid === me.uid ? 'Tú' : r.p.nick}{r.p.bot && <BotTag />}</span><span className="mono text-[11px] tabular-nums">{fmt(r.lp)}</span>
+        </button>)}</div>
+        <div className="mono text-[11px] text-ink2 mt-2">Tú: {myLp} puntos · Liga {div.name}</div>
+      </div>
+    </aside>
   </div>;
 }
 
@@ -174,9 +209,9 @@ function FriendsStrip({ go }: { go: (n: Nav) => void }) {
     : rival ? `Tu gran rival: ${rival.p.nick} (${rival.h.w}-${rival.h.l})`
     : friends.length ? `Vas ${pos}º de ${friends.length + 1} en la liga entre amigos` : 'Añade amigos con un código y retaos';
   return <div className="brut hard mb-4 overflow-hidden" style={{ background: 'linear-gradient(135deg,#7C3AED 0%,#2B45D8 100%)' }}>
-    <button onClick={() => go({ s: 'amigos' })} className="w-full flex items-center justify-between px-3 pt-2.5 text-left text-white">
-      <div><div className="font-display font-black uppercase text-[18px] leading-none">Amigos y rivales</div><div className="mono text-[10px] opacity-85 mt-1 truncate max-w-[62vw] sm:max-w-[330px]">{line}</div></div>
-      <span className="flex items-center gap-1 mono text-[10px] bg-white/15 px-2 py-1">{unread > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-accent text-accentInk flex items-center justify-center mr-1">{unread}</span>}{act.size > 0 && <span className="w-2 h-2 rounded-full bg-[#22C55E]" />}{act.size ? `${act.size} activos` : `${friends.length} amigos`}<ChevronRight size={14} /></span>
+    <button onClick={() => go({ s: 'amigos' })} className="w-full flex items-center justify-between gap-2 px-3 pt-2.5 text-left text-white">
+      <div className="min-w-0"><div className="font-display font-black uppercase text-[18px] leading-none">Amigos y rivales</div><div className="mono text-[10px] opacity-85 mt-1 truncate max-w-[62vw] sm:max-w-[330px] lg:max-w-full">{line}</div></div>
+      <span className="shrink-0 flex items-center gap-1 mono text-[10px] bg-white/15 px-2 py-1">{unread > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-accent text-accentInk flex items-center justify-center mr-1">{unread}</span>}{act.size > 0 && <span className="w-2 h-2 rounded-full bg-[#22C55E]" />}{act.size ? `${act.size} activos` : `${friends.length} amigos`}<ChevronRight size={14} /></span>
     </button>
     <div className="flex gap-2.5 overflow-x-auto no-scrollbar px-3 py-2.5">
       <button onClick={() => go({ s: 'amigos' })} className="flex flex-col items-center gap-1 shrink-0 w-[58px]" aria-label="Añadir amigo">

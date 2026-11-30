@@ -14,7 +14,7 @@
     R = K.rng(K.seed);
     st = { t: 0, speed: 230, dist: 0, coins: 0, score: 0, alive: true, shake: 0,
       pl: { x: 78, y: GROUND, vy: 0, jumps: 0, w: 40, h: 82, anim: 0, land: 0 },
-      obs: [], coinsArr: [], nextObs: 1.4, nextCoin: 0.8, sky: [] };
+      obs: [], coinsArr: [], nextObs: 2.4, nextCoin: 0.8, sky: [] }; // margen de salida: el primer obstáculo tarda más
     for (var i = 0; i < 9; i++) st.sky.push({ x: i * 60 + R() * 30, h: 80 + R() * 150, c: ['#2B45D8', '#1F6B45', '#C9A7E8', '#E8B71A', '#F2A0A0'][i % 5] });
   }
   function jump() {
@@ -26,6 +26,7 @@
 
   function spawn() {
     var kind = R();
+    if (st.t < 6) kind = Math.min(kind, 0.5); // los primeros segundos, solo cajas sueltas (ni pilas ni drones)
     if (kind < 0.55) st.obs.push({ x: W + 20, y: GROUND, w: 34 + R() * 22, h: 34 + R() * 26, t: 'caja' });
     else if (kind < 0.8) { var w = 30; st.obs.push({ x: W + 20, y: GROUND, w: w, h: 40, t: 'pila' }); st.obs.push({ x: W + 20 + w, y: GROUND - 40, w: w, h: 40, t: 'pila' }); st.obs.push({ x: W + 20 + w, y: GROUND, w: w, h: 40, t: 'pila' }); }
     else st.obs.push({ x: W + 20, y: GROUND - 120 - R() * 30, w: 48, h: 26, t: 'dron' });
@@ -51,7 +52,7 @@
     if (pl.y >= GROUND) { if (pl.jumps) { P.burst(pl.x, GROUND, '#A89F8C', 8, 90); K.fx('art.fx_polvo', pl.x - 6, GROUND - 10, 46, 0.35); } pl.y = GROUND; pl.vy = 0; pl.jumps = 0; }
     pl.anim += dt * st.speed / 30;
     st.nextObs -= dt; st.nextCoin -= dt;
-    if (st.nextObs <= 0) { spawn(); st.nextObs = Math.max(0.65, 1.5 - st.t * 0.012) + R() * 0.9; }
+    if (st.nextObs <= 0) { spawn(); st.nextObs = Math.max(0.65, 1.5 - st.t * 0.012) + R() * 0.9 + (st.t < 6 ? 0.6 : 0); }
     if (st.nextCoin <= 0) { spawnCoins(); st.nextCoin = 1.2 + R() * 1.6; }
     var box = { x: pl.x - 14, y: pl.y - 74, w: 28, h: 70 };
     st.obs.forEach(function (o) { o.x -= mv; if (st.alive && hit(box, { x: o.x + 3, y: o.y - o.h + 3, w: o.w - 6, h: o.h - 6 })) die(); });

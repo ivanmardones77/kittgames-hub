@@ -17,12 +17,13 @@
   function topY(i) { return 560 - i * BH; }
   function nextBlock() {
     var top = st.stack[st.stack.length - 1], n = st.stack.length;
-    var dir = R() < 0.5 ? -1 : 1, speed = Math.min(330, 130 + n * 7);
-    st.cur = { x: dir < 0 ? W + 30 - top.w : -30, w: top.w, v: speed * -dir, c: COLS[n % COLS.length] };
+    var dir = R() < 0.5 ? -1 : 1, speed = Math.min(330, (n < 5 ? 105 : 130) + n * 7); // arranque más suave
+    st.cur = { x: dir < 0 ? W + 30 - top.w : -30, w: top.w, v: speed * -dir, c: COLS[n % COLS.length], age: 0 };
     if (n > 8) st.camT = (n - 8) * BH;
   }
   function drop() {
     if (!st.alive || !st.cur) return; K.input();
+    if (st.cur.age < 0.3) return; // un toque justo al salir el bloque no cuenta (evita perder por tocar muy rápido)
     var top = st.stack[st.stack.length - 1], c = st.cur;
     var off = c.x - top.x;
     if (Math.abs(off) < 5) { c.x = top.x; st.combo++; st.perfect++; K.sfx('perfect'); st.flash = 0.25; K.pop('art.ui_perfecto', W / 2, 170, 220); if (st.combo >= 3) { var grow = Math.min(8, 200 - c.w); c.w += grow; c.x -= grow / 2; } P.burst(c.x + c.w / 2, topY(st.stack.length) - st.cam, '#FFF6EC', 14, 160); }
@@ -46,7 +47,7 @@
   function frame(ts) { var dt = Math.min(0.033, (ts - last) / 1000 || 0); last = ts; update(dt); draw(dt); requestAnimationFrame(frame); }
   function update(dt) {
     st.t += dt;
-    if (st.cur) { var c = st.cur; c.x += c.v * dt; if (c.x < -30) { c.x = -30; c.v = Math.abs(c.v); } if (c.x + c.w > W + 30) { c.x = W + 30 - c.w; c.v = -Math.abs(c.v); } }
+    if (st.cur) { var c = st.cur; c.age += dt; c.x += c.v * dt; if (c.x < -30) { c.x = -30; c.v = Math.abs(c.v); } if (c.x + c.w > W + 30) { c.x = W + 30 - c.w; c.v = -Math.abs(c.v); } }
     st.cam += (st.camT - st.cam) * Math.min(1, dt * 5);
     st.chunks.forEach(function (k) { k.vy += 900 * dt; k.y += k.vy * dt; k.x += k.vx * dt; k.rot += dt * (k.vx > 0 ? 2 : -2); });
     st.chunks = st.chunks.filter(function (k) { return k.y - st.cam < H + 100; });
