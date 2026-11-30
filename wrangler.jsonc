@@ -1,4 +1,4 @@
-// Cloudflare Worker de KITTGAMES HUB: sirve el hub compilado (npm run build -> dist) y las mesas online.
+// Cloudflare Worker de KITTGAMES HUB: sirve el hub compilado (npm run build -> dist), las mesas online y la comunidad (amigos).
 {
   "name": "kittgames-hub",
   "main": "worker/index.ts",
@@ -8,7 +8,10 @@
     "binding": "ASSETS"
   },
   "durable_objects": {
-    "bindings": [{ "name": "MESA", "class_name": "Mesa" }]
+    "bindings": [{ "name": "MESA", "class_name": "Mesa" }, { "name": "SOCIAL", "class_name": "Social" }]
   },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mesa"] }]
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["Mesa"] },
+    { "tag": "v2", "new_sqlite_classes": ["Social"] }
+  ]
 }
