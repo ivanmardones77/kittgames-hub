@@ -41,7 +41,7 @@ export default function App() {
 
   const full = ['play', 'slots', 'bingo', 'poker', 'parchis'].includes(nav.s);
   const tabRoot = ['home', 'social', 'bazar', 'perfil'].includes(nav.s);
-  const quick = () => { const ok = PLAYABLES.filter((g) => isUnlocked(g.id)); const g = ok[Math.floor(Math.random() * ok.length)]; setPlaySheet(false); go({ s: 'play', p: { game: g.id, seed: newSeed(), ctx: { type: 'free' } } }); };
+  const quick = () => { const ok = PLAYABLES.filter((g) => isUnlocked(g.id) && !g.src); const g = ok[Math.floor(Math.random() * ok.length)]; setPlaySheet(false); go({ s: 'play', p: { game: g.id, seed: newSeed(), ctx: { type: 'free' } } }); };
   const sprint = activeTournaments(getState().now)[0];
 
   return <div className="min-h-full grain">
@@ -72,7 +72,7 @@ export default function App() {
         <button onClick={() => { setPlaySheet(false); if (enterTournament(sprint)) go({ s: 'play', p: { game: sprint.game, seed: sprint.seed, ctx: { type: 'tourn', tid: sprint.id } } }); }} className="brut hard-sm lift bg-mostaza text-[#131210] p-3 text-left"><Trophy size={20} /><div className="font-display font-black uppercase mt-1 leading-none">Sprint</div><div className="mono text-[9px] mt-1">{GAME[sprint.game].name}</div></button>
         <button onClick={() => { setPlaySheet(false); go({ s: 'social', p: { tab: 'retos' } }); }} className="brut hard-sm lift bg-cobalto text-[#FFF6EC] p-3 text-left"><Swords size={20} /><div className="font-display font-black uppercase mt-1 leading-none">Retar</div><div className="mono text-[9px] mt-1">A quien quieras</div></button>
       </div>
-      <div className="grid grid-cols-4 gap-2">{Object.values(GAME).filter((g) => isUnlocked(g.id)).map((g) => <button key={g.id} onClick={() => { setPlaySheet(false); setGameSheet(g.id); }} className="brut bg-card p-1 lift"><Cover id={g.id} dna={me.dna} level={me.level} px={120} className="" /><div className="mono text-[8px] mt-1 truncate">{g.name}</div></button>)}</div>
+      <div className="grid grid-cols-4 gap-2">{Object.values(GAME).filter((g) => isUnlocked(g.id) && !g.src).map((g) => <button key={g.id} onClick={() => { setPlaySheet(false); setGameSheet(g.id); }} className="brut bg-card p-1 lift"><Cover id={g.id} dna={me.dna} level={me.level} px={120} className="" /><div className="mono text-[8px] mt-1 truncate">{g.name}</div></button>)}</div>
     </Sheet>
     <Toasts /><Popups />
   </div>;
