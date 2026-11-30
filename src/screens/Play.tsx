@@ -121,6 +121,26 @@ export function PlayScreen({ p, go, back }: { p: { game: string; seed?: number; 
     return () => window.removeEventListener('message', onMsg);
   }, [pack, seed, run, ctx]);
 
+  // Teclado en navegador: el juego va en un iframe y sin foco no recibe las teclas. Se le da el foco al empezar y,
+  // si el foco está en el hub, las teclas de juego se reenvían al iframe.
+  useEffect(() => {
+    if (!ready) return;
+    const f = frame.current; try { f?.focus(); f?.contentWindow?.focus(); } catch { /* */ }
+    const KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'KeyA', 'KeyD', 'KeyW', 'KeyS', 'Space', 'Enter', 'ShiftLeft', 'ShiftRight'];
+    const fwd = (e: KeyboardEvent) => {
+      if (!KEYS.includes(e.code) || !frame.current?.contentWindow || result) return;
+      const t = e.target as HTMLElement; if (t && /INPUT|TEXTAREA/.test(t.tagName)) return;
+      e.preventDefault();
+      frame.current.contentWindow.postMessage({ type: 'kgh:key', kind: e.type, code: e.code, key: e.key, repeat: e.repeat }, '*');
+    };
+    window.addEventListener('keydown', fwd); window.addEventListener('keyup', fwd);
+    return () => { window.removeEventListener('keydown', fwd); window.removeEventListener('keyup', fwd); };
+  }, [ready, run, !!result]);
+  const isCar = g.avatarMode === 'coche' || g.id === 'mc-race';
+  const desktop = typeof matchMedia !== 'undefined' && matchMedia('(pointer: fine)').matches;
+  const [hint, setHint] = useState(false);
+  useEffect(() => { if (!ready || !isCar || !desktop) return; setHint(true); const t = setTimeout(() => setHint(false), 5000); return () => clearTimeout(t); }, [ready, run]);
+
   const again = () => {
     if (ctx.type === 'tourn') { const t = activeTournaments().find((x) => x.id === (ctx as any).tid); if (!t || !enterTournament(t)) return; }
     if (ctx.type === 'chal-answer' || ctx.type === 'chal-send') setCtx({ type: 'free' });
@@ -141,6 +161,9 @@ export function PlayScreen({ p, go, back }: { p: { game: string; seed?: number; 
       {pack && (g.src
         ? <iframe key={run} ref={frame} title={g.name} src={`mc/${g.src}.html#seed=${seed}`} sandbox="allow-scripts" allow="autoplay; fullscreen" className="absolute inset-0 w-full h-full border-0" />
         : <iframe key={run} ref={frame} title={g.name} srcDoc={srcdoc} sandbox="allow-scripts" className="absolute inset-0 w-full h-full border-0" />)}
+      {hint && !result && <div className="absolute left-1/2 -translate-x-1/2 bottom-6 z-10 pointer-events-none flex items-center gap-2 bg-[#131210]/85 text-[#EDE7D8] px-3 py-2 rounded-full mono text-[11px]">
+        <span className="flex gap-1">{['←', '→'].map((k) => <span key={k} className="w-6 h-6 rounded border-2 border-[#EDE7D8] flex items-center justify-center">{k}</span>)}</span>o<span className="flex gap-1">{['A', 'D'].map((k) => <span key={k} className="w-6 h-6 rounded border-2 border-[#EDE7D8] flex items-center justify-center">{k}</span>)}</span>para girar{g.id === 'mc-race' ? ' · ↓ / S frena' : ''}
+      </div>}
       {result && <ResultPanel g={g.id} rep={result.rep} res={result.res} ctx={ctx} onAgain={again} onBack={back} onChallenge={() => setPicker(true)} go={go} />}
     </div>
     <RivalPicker open={picker} onClose={() => setPicker(false)} game={p.game} onPick={(uid) => { setPicker(false); if (result) sendChallenge(p.game, result.rep.seed, result.rep.score, uid, '¿Lo superas?'); }} />

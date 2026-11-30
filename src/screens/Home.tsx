@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Search, Lock, Trophy, Swords, Ticket, Target, Radio, ChevronRight } from 'lucide-react';
-import { useStore, isUnlocked, challengeViews, leagueBoard, activeTournaments, tournamentBoard, allPlayers, passTier, friendsOf, friendsBoard, isActive, bigRival } from '../lib/store';
+import { useStore, isUnlocked, challengeViews, leagueBoard, activeTournaments, tournamentBoard, allPlayers, passTier, friendsOf, friendsBoard, isActive, bigRival, unreadFrom, unreadTotal, allMsgs } from '../lib/store';
 import { UserPlus } from 'lucide-react';
 import { GAMES, GameDef, GAME } from '../lib/games';
 import { Cover } from '../components/Cover';
@@ -162,25 +162,31 @@ function FriendsStrip({ go }: { go: (n: Nav) => void }) {
   const chals = useStore((s) => challengeViews(s));
   const pos = useStore((s) => friendsBoard('liga', s).findIndex((r) => r.p.uid === s.me?.uid) + 1);
   const rival = useStore((s) => bigRival(s));
+  const unread = useStore((s) => unreadTotal(s));
+  const unreadBy = useStore((s) => Object.fromEntries(friendsOf(s).map((f) => [f.uid, unreadFrom(f.uid, s)])));
+  const lastIn = useStore((s) => allMsgs(s).filter((m) => m.to === s.me?.uid && unreadFrom(m.from, s) > 0).pop());
   const ids = new Set(friends.map((f) => f.uid));
   const toPlay = chals.filter((c) => c.status === 'toplay' && c.rival && ids.has(c.rival.uid));
-  const sorted = [...friends].sort((a, b) => Number(act.has(b.uid)) - Number(act.has(a.uid)));
-  const line = toPlay.length ? `Te toca contra ${toPlay[0].rival!.nick}${toPlay.length > 1 ? ` y ${toPlay.length - 1} más` : ''}`
+  const sorted = [...friends].sort((a, b) => (unreadBy[b.uid] || 0) - (unreadBy[a.uid] || 0) || Number(act.has(b.uid)) - Number(act.has(a.uid)));
+  const fromNick = lastIn ? friends.find((f) => f.uid === lastIn.from)?.nick : '';
+  const line = unread && fromNick ? `${unread === 1 ? 'Mensaje nuevo' : `${unread} mensajes nuevos`} · ${fromNick}: ${lastIn!.k === 'sticker' ? 'sticker' : lastIn!.v}`
+    : toPlay.length ? `Te toca contra ${toPlay[0].rival!.nick}${toPlay.length > 1 ? ` y ${toPlay.length - 1} más` : ''}`
     : rival ? `Tu gran rival: ${rival.p.nick} (${rival.h.w}-${rival.h.l})`
     : friends.length ? `Vas ${pos}º de ${friends.length + 1} en la liga entre amigos` : 'Añade amigos con un código y retaos';
   return <div className="brut hard mb-4 overflow-hidden" style={{ background: 'linear-gradient(135deg,#7C3AED 0%,#2B45D8 100%)' }}>
     <button onClick={() => go({ s: 'amigos' })} className="w-full flex items-center justify-between px-3 pt-2.5 text-left text-white">
-      <div><div className="font-display font-black uppercase text-[18px] leading-none">Amigos y rivales</div><div className="mono text-[10px] opacity-85 mt-1">{line}</div></div>
-      <span className="flex items-center gap-1 mono text-[10px] bg-white/15 px-2 py-1">{act.size > 0 && <span className="w-2 h-2 rounded-full bg-[#22C55E]" />}{act.size ? `${act.size} activos` : `${friends.length} amigos`}<ChevronRight size={14} /></span>
+      <div><div className="font-display font-black uppercase text-[18px] leading-none">Amigos y rivales</div><div className="mono text-[10px] opacity-85 mt-1 truncate max-w-[62vw] sm:max-w-[330px]">{line}</div></div>
+      <span className="flex items-center gap-1 mono text-[10px] bg-white/15 px-2 py-1">{unread > 0 && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-accent text-accentInk flex items-center justify-center mr-1">{unread}</span>}{act.size > 0 && <span className="w-2 h-2 rounded-full bg-[#22C55E]" />}{act.size ? `${act.size} activos` : `${friends.length} amigos`}<ChevronRight size={14} /></span>
     </button>
     <div className="flex gap-2.5 overflow-x-auto no-scrollbar px-3 py-2.5">
       <button onClick={() => go({ s: 'amigos' })} className="flex flex-col items-center gap-1 shrink-0 w-[58px]" aria-label="Añadir amigo">
         <div className="w-[52px] h-[52px] brut bg-[#FFF6EC] text-[#131210] flex items-center justify-center border-dashed"><UserPlus size={22} /></div>
         <span className="mono text-[9px] text-white">Añadir</span>
       </button>
-      {sorted.slice(0, 10).map((f) => { const t = toPlay.some((c) => c.rival?.uid === f.uid); return <button key={f.uid} onClick={() => go({ s: 'jugador', p: { uid: f.uid } })} className="flex flex-col items-center gap-1 shrink-0 w-[58px]">
+      {sorted.slice(0, 10).map((f) => { const t = toPlay.some((c) => c.rival?.uid === f.uid); const u = unreadBy[f.uid] || 0; return <button key={f.uid} onClick={() => go(u ? { s: 'amigos', p: { chat: f.uid } } : { s: 'jugador', p: { uid: f.uid } })} className="flex flex-col items-center gap-1 shrink-0 w-[58px]">
         <div className="relative"><Avatar dna={f.dna} size={52} className="brut" />
           <span className={cx('absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-[#131210]', act.has(f.uid) ? 'bg-[#22C55E]' : 'bg-[#9CA3AF]')} />
+          {u > 0 && <span className="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 rounded-full bg-accent text-accentInk mono text-[10px] flex items-center justify-center border-2 border-[#131210]">{u}</span>}
           {t && <span className="absolute -top-1.5 -left-1.5 bg-mostaza text-[#131210] mono text-[8px] px-1 border-2 border-[#131210]">RETO</span>}</div>
         <span className="mono text-[9px] truncate w-full text-center text-white">{f.nick}</span>
       </button>; })}
