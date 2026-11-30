@@ -1,0 +1,9 @@
+// Cloudflare Worker: sirve el hub compilado (npm run build -> dist) como archivos estáticos.
+// Más adelante se añadirán aquí el código del servidor (main), los Durable Objects de las mesas y la base de datos D1.
+{
+  "name": "kittgames-hub",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist"
+  }
+}
