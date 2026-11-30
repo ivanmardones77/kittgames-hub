@@ -56,7 +56,9 @@ export function Home({ go, openGame }: { go: (n: Nav) => void; openGame: (id: st
   const mdone = w.missions.list.filter((m) => { const d = mdefs.find((x) => x.id === m.id); return d && m.prog >= d.goal; }).length;
   const myLp = league.find((r) => r.p.uid === me.uid)?.lp || 0; const div = divisionOf(myLp);
 
-  const list = GAMES.filter((g) => (cat === 'todos' || (cat === 'nuevos' ? ['mc-suika', 'mc-helix', 'mc-hexa', 'mc-knife', 'mc-crowd'].includes(g.id) : cat === 'mundicash' ? !!g.src : cat === 'playable' ? g.kind === 'playable' && !g.src : g.kind === cat)) && (!q || g.name.toLowerCase().includes(q.toLowerCase())));
+  // Los juegos de MundiCash van solo en su pestaña (no salen en «Todos» ni en el resto); ahí se irán subiendo más.
+  const list = GAMES.filter((g) => (cat === 'mundicash' ? !!g.src : !g.src && (cat === 'todos' || (cat === 'nuevos' ? ['poker', 'parchis'].includes(g.id) : cat === 'playable' ? g.kind === 'playable' : g.kind === cat))) && (!q || g.name.toLowerCase().includes(q.toLowerCase())));
+  const mcCount = GAMES.filter((g) => !!g.src).length;
 
   const ticker = useMemo(() => {
     const out: string[] = [];
@@ -116,12 +118,17 @@ export function Home({ go, openGame }: { go: (n: Nav) => void; openGame: (id: st
 
     {/* Categorías + buscador */}
     <div className="flex gap-2 mb-2 overflow-x-auto no-scrollbar">
-      {([['todos', 'Todos'], ['playable', 'KITT'], ['mundicash', 'MundiCash'], ['casino', 'Casino'], ['nuevos', 'Nuevos']] as const).map(([id, l]) => <button key={id} onClick={() => setCat(id)} className={cx('mono text-[12px] px-3 py-2 brut whitespace-nowrap min-h-[40px]', cat === id ? 'bg-accent text-accentInk hard-sm' : 'bg-card')}>{l}</button>)}
+      {([['todos', 'Todos'], ['playable', 'KITT'], ['casino', 'Casino'], ['nuevos', 'Nuevos']] as const).map(([id, l]) => <button key={id} onClick={() => setCat(id)} className={cx('mono text-[12px] px-3 py-2 brut whitespace-nowrap min-h-[40px]', cat === id ? 'bg-accent text-accentInk hard-sm' : 'bg-card')}>{l}</button>)}
+      <button onClick={() => setCat('mundicash')} className={cx('mono text-[12px] px-3 py-2 brut whitespace-nowrap min-h-[40px] flex items-center gap-1.5', cat === 'mundicash' ? 'bg-[#00B72D] text-white hard-sm' : 'bg-card')}>MundiCash<span className={cx('min-w-[18px] h-[18px] px-1 rounded-full text-[10px] flex items-center justify-center', cat === 'mundicash' ? 'bg-white text-[#00B72D]' : 'bg-[#00B72D] text-white')}>{mcCount}</span></button>
       <button onClick={() => go({ s: 'social', p: { tab: 'torneos' } })} className="mono text-[12px] px-3 py-2 brut bg-card whitespace-nowrap flex items-center gap-1"><Ico name="trophy" size={18} />Torneos</button>
     </div>
     <label className="flex items-center gap-2 brut bg-bg2 px-3 h-11 mb-4"><Search size={16} className="text-ink2" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Busca un juego" className="bg-transparent flex-1 outline-none font-serif text-[15px]" aria-label="Buscar juego" /></label>
 
-    <H n="01" right={<span className="mono text-[11px] text-ink2">{list.length} juegos</span>}>Tus juegos</H>
+    {cat === 'mundicash' && <div className="brut hard-sm mb-3 p-3 flex items-center gap-3" style={{ background: 'linear-gradient(135deg,#00B72D,#06623a)' }}>
+      <div className="w-11 h-11 rounded-full bg-white/20 flex items-center justify-center font-display font-black text-white text-[18px]">MC</div>
+      <div className="flex-1 text-white"><div className="font-display font-black uppercase leading-none">Juegos de MundiCash</div><div className="font-serif text-[13px] opacity-85">Una sección aparte. Aquí iremos subiendo más juegos.</div></div>
+    </div>}
+    <H n="01" right={<span className="mono text-[11px] text-ink2">{list.length} juegos</span>}>{cat === 'mundicash' ? 'MundiCash' : 'Tus juegos'}</H>
     <div className="grid grid-cols-3 gap-x-2.5 gap-y-4 mb-7">{list.map((g) => <Cartridge key={g.id} g={g} dna={me.dna} level={me.level} onClick={() => openGame(g.id)} small />)}</div>
 
     {/* Online */}

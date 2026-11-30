@@ -35,6 +35,27 @@ async function gameArt(game: string): Promise<Record<string, unknown>> {
   }
   return {};
 }
+// Pantalla de carga: el avatar corre sobre la barra mientras se preparan sus sprites y el arte del juego.
+// Así nunca se ve el juego con los gráficos de reserva (los antiguos) mientras cargan las imágenes.
+function RunLoader({ dna, pack, p, title, sub }: { dna: any; pack: SpritePack | null; p: number; title: string; sub: string }) {
+  const frames = pack ? [pack.body.run1, pack.body.run4 || pack.body.run1, pack.body.run2, pack.body.run3 || pack.body.run1, pack.body.run4 || pack.body.run1, pack.body.run2] : [];
+  const [f, setF] = useState(0);
+  useEffect(() => { if (!frames.length) return; const k = setInterval(() => setF((x) => (x + 1) % frames.length), 80); return () => clearInterval(k); }, [frames.length]);
+  const pct = Math.max(0.04, Math.min(1, p));
+  return <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-5 px-8" style={{ background: 'radial-gradient(120% 70% at 50% 30%, #3b1d6e 0%, #1a1036 60%, #0f0a22 100%)' }}>
+    <div className="text-center"><div className="font-display font-black uppercase text-[#FFF6EC] text-[28px] leading-none drop-shadow">{title}</div><div className="mono text-[11px] text-[#C9A7E8] mt-1">{sub}</div></div>
+    <div className="relative w-full max-w-[420px] pt-[96px]">
+      <div className="absolute bottom-[14px] -translate-x-1/2 transition-[left] duration-300 ease-out" style={{ left: `${pct * 100}%` }}>
+        {frames.length ? <img src={frames[f]} alt="" className="w-[72px] h-[108px] object-contain drop-shadow-[0_6px_6px_rgba(0,0,0,.45)]" draggable={false} /> : <Avatar dna={dna} crop="full" pose="run1" size={72} frame={false} className="bob" />}
+      </div>
+      <div className="h-4 rounded-full bg-black/40 border-2 border-[#F5C542]/60 overflow-hidden shadow-inner">
+        <div className="h-full rounded-full transition-[width] duration-300 ease-out" style={{ width: `${pct * 100}%`, background: 'linear-gradient(90deg,#F5C542,#F97316,#E5391B)' }} />
+      </div>
+      <div className="mono text-[11px] text-[#EDE7D8] text-center mt-2 tabular-nums">{Math.round(pct * 100)}%</div>
+    </div>
+  </div>;
+}
+
 export const withBridge = (html: string) => html.replace('/*KGH_BRIDGE*/', bridge.replace(/<\/script/gi, '<\\/script'));
 
 export function RivalPicker({ open, onClose, onPick, game }: { open: boolean; onClose: () => void; onPick: (uid: string) => void; game?: string }) {
@@ -57,6 +78,8 @@ export function PlayScreen({ p, go, back }: { p: { game: string; seed?: number; 
   const me = useStore((s) => s.me)!; const w = useStore((s) => s.wallet)!;
   const g = GAME[p.game];
   const [pack, setPack] = useState<SpritePack | null>(null);
+  const [loadP, setLoadP] = useState(0); // carga del juego (0..1)
+  const [ready, setReady] = useState(false);
   const [art, setArt] = useState<Record<string, unknown> | null>(null);
   const [seed, setSeed] = useState(p.seed ?? newSeed());
   const [run, setRun] = useState(0);
@@ -73,9 +96,11 @@ export function PlayScreen({ p, go, back }: { p: { game: string; seed?: number; 
     const onMsg = (e: MessageEvent) => {
       if (!frame.current || e.source !== frame.current.contentWindow) return;
       const m = e.data; if (!m || typeof m !== 'object') return;
+      if (m.type === 'kgh:progress') { setLoadP(Math.max(0, Math.min(1, Number(m.p) || 0))); return; }
+      if (m.type === 'kgh:ready') { setLoadP(1); setTimeout(() => setReady(true), 250); return; }
       if (m.type === 'kgh:hello') frame.current.contentWindow!.postMessage({ type: 'kgh:init', avatar: pack, seed, opts: { sound: w.settings.sound, mode: ctx.type, font: archivoUrl, art } }, '*');
       if (g.src) {
-        if (m.type === 'kgh:mc-hello') { mc.current = { t0: performance.now(), inputs: 0, done: false }; if (pack.body.back1) frame.current.contentWindow!.postMessage({ type: 'kgh:avatar', back: pack.body.back1, back2: pack.body.back2, name: pack.name }, '*'); return; }
+        if (m.type === 'kgh:mc-hello') { mc.current = { t0: performance.now(), inputs: 0, done: false }; setLoadP(1); setTimeout(() => setReady(true), 700); if (pack.body.back1) frame.current.contentWindow!.postMessage({ type: 'kgh:avatar', back: pack.body.back1, back2: pack.body.back2, name: pack.name }, '*'); return; }
         if (m.type === 'kgh:inputs') { mc.current.inputs = Math.max(mc.current.inputs, Number(m.n) || 0); return; }
         if (m.mc === 'end' && !mc.current.done) {
           mc.current.done = true;
@@ -99,7 +124,7 @@ export function PlayScreen({ p, go, back }: { p: { game: string; seed?: number; 
     if (ctx.type === 'tourn') { const t = activeTournaments().find((x) => x.id === (ctx as any).tid); if (!t || !enterTournament(t)) return; }
     if (ctx.type === 'chal-answer' || ctx.type === 'chal-send') setCtx({ type: 'free' });
     if (ctx.type === 'free') setSeed(newSeed());
-    setResult(null); setRun((r) => r + 1);
+    setResult(null); setReady(false); setLoadP(0); setRun((r) => r + 1);
   };
   const rival = ctx.type === 'chal-answer' ? getState().others.concat(getState().bots).find((x) => x.uid === ctx.chal.from) : undefined;
   const label = ctx.type === 'tourn' ? 'TORNEO' : ctx.type === 'chal-answer' ? `RETO DE ${rival?.nick?.toUpperCase() || 'RIVAL'} · SUPERA ${fmt(ctx.chal.s)}` : ctx.type === 'chal-send' ? 'RETO · TU MARCA SERÁ SU OBJETIVO' : 'PARTIDA LIBRE';
@@ -111,7 +136,7 @@ export function PlayScreen({ p, go, back }: { p: { game: string; seed?: number; 
       <div className="w-10 h-10 flex items-center justify-center"><Avatar dna={me.dna} size={30} /></div>
     </div>
     <div className="flex-1 relative">
-      {!pack && <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-[#EDE7D8]"><Avatar dna={me.dna} crop="full" pose="run1" size={70} frame={false} className="bob" /><div className="mono text-[11px]">PREPARANDO {AVATAR_MODE_LABEL[g.avatarMode].toUpperCase()}…</div></div>}
+      {(!pack || !ready) && <RunLoader dna={me.dna} pack={pack} p={pack ? 0.35 + loadP * 0.65 : 0.12} title={g.name} sub={!pack ? `PREPARANDO ${AVATAR_MODE_LABEL[g.avatarMode].toUpperCase()}…` : 'CARGANDO EL JUEGO…'} />}
       {pack && (g.src
         ? <iframe key={run} ref={frame} title={g.name} src={`mc/${g.src}.html#seed=${seed}`} sandbox="allow-scripts" allow="autoplay; fullscreen" className="absolute inset-0 w-full h-full border-0" />
         : <iframe key={run} ref={frame} title={g.name} srcDoc={srcdoc} sandbox="allow-scripts" className="absolute inset-0 w-full h-full border-0" />)}
