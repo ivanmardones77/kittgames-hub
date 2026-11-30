@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="es" data-kgh-game="kitt-run">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>KITT RUN · KITTGAMES</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}canvas{display:block}</style>
+<script>/*KGH_BRIDGE*/</script></head>
+<body>
+<script>
+// KITT RUN — runner lateral. Personaje = tu avatar completo (sprites body.run1/run2/jump).
+(function () {
+  var K = window.KGH, cv = K.canvas('#131210'), ctx = cv.ctx, W = cv.W, H = cv.H;
+  var GROUND = 520, R, P = K.particles();
+  var st;
+  function reset() {
+    R = K.rng(K.seed);
+    st = { t: 0, speed: 230, dist: 0, coins: 0, score: 0, alive: true, shake: 0,
+      pl: { x: 78, y: GROUND, vy: 0, jumps: 0, w: 40, h: 82, anim: 0, land: 0 },
+      obs: [], coinsArr: [], nextObs: 1.4, nextCoin: 0.8, sky: [] };
+    for (var i = 0; i < 9; i++) st.sky.push({ x: i * 60 + R() * 30, h: 80 + R() * 150, c: ['#2B45D8', '#1F6B45', '#C9A7E8', '#E8B71A', '#F2A0A0'][i % 5] });
+  }
+  function jump() {
+    if (!st || !st.alive) return; K.input();
+    if (st.pl.jumps < 2) { st.pl.vy = st.pl.jumps ? -560 : -640; st.pl.jumps++; K.sfx('jump'); P.burst(st.pl.x, st.pl.y, '#EDE7D8', 6, 80); }
+  }
+  addEventListener('pointerdown', function (e) { e.preventDefault(); jump(); });
+  addEventListener('keydown', function (e) { if (e.code === 'Space' || e.code === 'ArrowUp') jump(); });
+
+  function spawn() {
+    var kind = R();
+    if (kind < 0.55) st.obs.push({ x: W + 20, y: GROUND, w: 34 + R() * 22, h: 34 + R() * 26, t: 'caja' });
+    else if (kind < 0.8) { var w = 30; st.obs.push({ x: W + 20, y: GROUND, w: w, h: 40, t: 'pila' }); st.obs.push({ x: W + 20 + w, y: GROUND - 40, w: w, h: 40, t: 'pila' }); st.obs.push({ x: W + 20 + w, y: GROUND, w: w, h: 40, t: 'pila' }); }
+    else st.obs.push({ x: W + 20, y: GROUND - 120 - R() * 30, w: 48, h: 26, t: 'dron' });
+  }
+  function spawnCoins() {
+    var n = 3 + Math.floor(R() * 4), arc = R() < 0.5, y0 = GROUND - 40 - R() * 80;
+    for (var i = 0; i < n; i++) st.coinsArr.push({ x: W + 20 + i * 30, y: arc ? y0 - Math.sin((i / (n - 1)) * Math.PI) * 60 : y0, got: false });
+  }
+  function hit(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
+
+  var last = 0;
+  function frame(ts) {
+    var dt = Math.min(0.033, (ts - last) / 1000 || 0); last = ts;
+    if (st.alive) update(dt);
+    draw(dt);
+    requestAnimationFrame(frame);
+  }
+  function update(dt) {
+    st.t += dt; st.speed = Math.min(560, 230 + st.t * 6);
+    var mv = st.speed * dt; st.dist += mv;
+    var pl = st.pl;
+    pl.vy += 1700 * dt; pl.y += pl.vy * dt;
+    if (pl.y >= GROUND) { if (pl.jumps) { P.burst(pl.x, GROUND, '#A89F8C', 8, 90); K.fx('art.fx_polvo', pl.x - 6, GROUND - 10, 46, 0.35); } pl.y = GROUND; pl.vy = 0; pl.jumps = 0; }
+    pl.anim += dt * st.speed / 30;
+    st.nextObs -= dt; st.nextCoin -= dt;
+    if (st.nextObs <= 0) { spawn(); st.nextObs = Math.max(0.65, 1.5 - st.t * 0.012) + R() * 0.9; }
+    if (st.nextCoin <= 0) { spawnCoins(); st.nextCoin = 1.2 + R() * 1.6; }
+    var box = { x: pl.x - 14, y: pl.y - 74, w: 28, h: 70 };
+    st.obs.forEach(function (o) { o.x -= mv; if (st.alive && hit(box, { x: o.x + 3, y: o.y - o.h + 3, w: o.w - 6, h: o.h - 6 })) die(); });
+    st.obs = st.obs.filter(function (o) { return o.x > -80; });
+    st.coinsArr.forEach(function (c) { c.x -= mv; if (!c.got && Math.abs(c.x - pl.x) < 22 && Math.abs(c.y - (pl.y - 40)) < 44) { c.got = true; st.coins++; K.sfx('coin'); P.burst(c.x, c.y, '#F5C542', 8, 110); } });
+    st.coinsArr = st.coinsArr.filter(function (c) { return c.x > -30 && !c.got; });
+    st.score = Math.floor(st.dist / 22) + st.coins * 25;
+    st.sky.forEach(function (b) { b.x -= mv * 0.25; if (b.x < -70) b.x += 9 * 60; });
+    if (Math.floor(st.t * 2) !== Math.floor((st.t - dt) * 2)) K.score(st.score);
+  }
+  function die() {
+    st.alive = false; st.shake = 0.4; K.sfx('hit'); P.burst(st.pl.x, st.pl.y - 40, '#E5391B', 24, 220); K.fx('art.fx_polvo', st.pl.x + 10, st.pl.y - 30, 90, 0.6);
+    setTimeout(function () { K.end(st.score, { monedas: st.coins, metros: Math.floor(st.dist / 10) }); }, 900);
+  }
+  function draw(dt) {
+    cv.begin();
+    var sx = st.shake > 0 ? (Math.random() - 0.5) * 12 * st.shake : 0; st.shake = Math.max(0, st.shake - dt);
+    ctx.save(); ctx.translate(sx, 0);
+    // cielo
+    var bgi = K.img('art.bg');
+    if (bgi) { var bh = GROUND + 30, bw = bgi.width * (bh / bgi.height), off = (st.dist * 0.25) % bw; for (var bx = -off; bx < W; bx += bw - 1) ctx.drawImage(bgi, bx, 0, bw, bh); }
+    else { ctx.fillStyle = '#1E1C18'; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#E5391B'; ctx.beginPath(); ctx.arc(280, 150, 54, 0, 7); ctx.fill(); }
+    if (!bgi) st.sky.forEach(function (b) { ctx.fillStyle = b.c; ctx.fillRect(b.x, GROUND - b.h, 56, b.h); ctx.strokeStyle = '#131210'; ctx.lineWidth = 3; ctx.strokeRect(b.x, GROUND - b.h, 56, b.h); ctx.fillStyle = 'rgba(19,18,16,.35)'; for (var y = GROUND - b.h + 12; y < GROUND - 10; y += 22) { ctx.fillRect(b.x + 10, y, 12, 10); ctx.fillRect(b.x + 32, y, 12, 10); } });
+    // suelo
+    var pr = K.img('art.run_props');
+    if (pr) { var ph = 74, pw = pr.width * ph / pr.height, po = (st.dist * 0.6) % pw; ctx.globalAlpha = 0.9; for (var px = -po; px < W; px += pw) ctx.drawImage(pr, px, GROUND - ph + 6, pw, ph); ctx.globalAlpha = 1; }
+    var ac = K.img('art.run_acera');
+    if (ac) { var ah = H - GROUND + 10, aw = ac.width * ah / ac.height, ao = st.dist % aw; for (var ax = -ao; ax < W; ax += aw - 1) ctx.drawImage(ac, ax, GROUND - 6, aw, ah); }
+    else {
+    ctx.fillStyle = K.img('art.bg') ? '#4A3B5C' : '#EDE7D8'; ctx.fillRect(0, GROUND, W, H - GROUND); if (K.img('art.bg')) { ctx.fillStyle = '#6B5A7E'; ctx.fillRect(0, GROUND, W, 14); }
+    ctx.fillStyle = '#131210'; ctx.fillRect(0, GROUND, W, 4);
+    var off = (st.dist % 40); for (var x = -off; x < W; x += 40) ctx.fillRect(x, GROUND + 22, 20, 4);
+    }
+    // monedas
+    var coinI = K.img('art.coin'); st.coinsArr.forEach(function (c) { var s = Math.abs(Math.sin(st.t * 6 + c.x * 0.05)); if (coinI) { var cw = 24 * (0.35 + s * 0.65); ctx.drawImage(coinI, c.x - cw / 2, c.y - 12, cw, 24); return; } ctx.fillStyle = '#F5C542'; ctx.strokeStyle = '#131210'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(c.x, c.y, 10 * (0.35 + s * 0.65), 10, 0, 0, 7); ctx.fill(); ctx.stroke(); });
+    // obstáculos
+    st.obs.forEach(function (o) {
+      if (o.t === 'caja') { var kinds = ['art.run_valla', 'art.run_cono', 'art.run_cubo'], oi = K.img(kinds[Math.floor(o.w * 7 + o.h) % 3]); if (oi) { var oh = o.h + 10, ow = o.w + 16; K.drawFit(ctx, oi, o.x + o.w / 2 - ow / 2, o.y - oh + 2, ow, oh, true); return; } }
+      var ci = K.img(o.t === 'dron' ? 'art.drone' : 'art.crate');
+      if (ci) { var pad = o.t === 'dron' ? 10 : 4; ctx.drawImage(ci, o.x - pad, o.y - o.h - pad, o.w + pad * 2, o.h + pad * 2); return; }
+      if (o.t === 'dron') { ctx.fillStyle = '#C9A7E8'; ctx.strokeStyle = '#131210'; ctx.lineWidth = 3; ctx.fillRect(o.x, o.y - o.h, o.w, o.h); ctx.strokeRect(o.x, o.y - o.h, o.w, o.h); ctx.fillStyle = '#E5391B'; ctx.fillRect(o.x + o.w / 2 - 5, o.y - o.h + 8, 10, 10); var r = Math.sin(st.t * 40) * 10; ctx.fillStyle = '#131210'; ctx.fillRect(o.x - 4, o.y - o.h - 6, 18 + r, 3); ctx.fillRect(o.x + o.w - 14, o.y - o.h - 6, 18 - r, 3); }
+      else { ctx.fillStyle = '#E8B71A'; ctx.strokeStyle = '#131210'; ctx.lineWidth = 3; ctx.fillRect(o.x, o.y - o.h, o.w, o.h); ctx.strokeRect(o.x, o.y - o.h, o.w, o.h); ctx.beginPath(); ctx.moveTo(o.x, o.y - o.h); ctx.lineTo(o.x + o.w, o.y); ctx.moveTo(o.x + o.w, o.y - o.h); ctx.lineTo(o.x, o.y); ctx.lineWidth = 2; ctx.stroke(); }
+    });
+    // jugador
+    var pl = st.pl, RUNC = ['body.run1', 'body.run2', 'body.run3', 'body.run2'], key = !st.alive ? 'body.jump' : pl.jumps ? 'body.jump' : RUNC[Math.floor(pl.anim * 1.2) % 4];
+    if (!K.img(key)) key = key === 'body.run3' ? 'body.run1' : key;
+    ctx.fillStyle = 'rgba(19,18,16,.25)'; ctx.beginPath(); ctx.ellipse(pl.x, GROUND + 3, 22 - Math.min(14, (GROUND - pl.y) / 10), 5, 0, 0, 7); ctx.fill();
+    var img = K.img(key), hh = 112;
+    if (img) { var ww = hh * (208 / 308); ctx.save(); if (!st.alive) { ctx.translate(pl.x, pl.y - hh / 2); ctx.rotate(-0.6); ctx.translate(-pl.x, -(pl.y - hh / 2)); } ctx.drawImage(img, pl.x - ww / 2, pl.y - hh + 6, ww, hh); ctx.restore(); }
+    else K.drawDefault(ctx, pl.x, pl.y, hh);
+    P.step(ctx, dt); K.drawFx(ctx, dt);
+    ctx.restore();
+    // HUD
+    K.text(ctx, String(st.score), W / 2, 56, 44, '#FFF6EC');
+    if (coinI) ctx.drawImage(coinI, 12, 12, 24, 24); else { ctx.fillStyle = '#F5C542'; ctx.beginPath(); ctx.arc(24, 24, 9, 0, 7); ctx.fill(); ctx.strokeStyle = '#131210'; ctx.lineWidth = 3; ctx.stroke(); }
+    K.text(ctx, '× ' + st.coins, 40, 25, 18, '#FFF6EC', 'left');
+    if (st.t < 3 && st.alive) K.text(ctx, 'TOCA PARA SALTAR · DOBLE TOQUE = DOBLE SALTO', W / 2, 600, 12, '#FFF6EC');
+    cv.end();
+  }
+  reset();
+  requestAnimationFrame(function (ts) { last = ts; draw(0); });
+  K.onStart(function () { reset(); requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); }); });
+})();
+</script>
+</body></html>

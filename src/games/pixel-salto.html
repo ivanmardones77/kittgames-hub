@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es" data-kgh-game="pixel-salto">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>PIXEL SALTO · KITTGAMES</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}canvas{display:block;image-rendering:pixelated}</style>
+<script>/*KGH_BRIDGE*/</script></head>
+<body>
+<script>
+// PIXEL SALTO — saltos verticales en 8 bits. Personaje = versión pixel del avatar (sprites pixel.*), generada del mismo ADN.
+(function () {
+  var K = window.KGH, cv = K.canvas('#0B1F14'), ctx = cv.ctx, W = cv.W, H = cv.H, P = K.particles();
+  var LW = 200, LH = 356, low = document.createElement('canvas'); low.width = LW; low.height = LH; var g = low.getContext('2d');
+  var R, st;
+  function reset() {
+    R = K.rng(K.seed);
+    st = { t: 0, alive: true, cam: 0, maxH: 0, coins: 0, score: 0, p: { x: 100, y: 300, vx: 0, vy: -330, face: 1 }, plats: [], coinsArr: [], top: 330, target: null, keys: 0 };
+    st.plats.push({ x: 80, y: 330, w: 40, t: 'n' });
+    while (st.top > -400) addPlat();
+  }
+  function addPlat() {
+    var h = -st.top; var gap = 30 + Math.min(34, h / 220) + R() * 16;
+    st.top -= gap;
+    var r = R(), t = 'n';
+    if (h > 400 && r < 0.18) t = 'm'; else if (h > 800 && r < 0.3) t = 'b'; else if (r > 0.93) t = 's';
+    var w = t === 'b' ? 34 : 36 + R() * 8;
+    var p = { x: 6 + R() * (LW - w - 12), y: st.top, w: w, t: t, v: (R() < 0.5 ? -1 : 1) * (24 + R() * 30), broken: false };
+    st.plats.push(p);
+    if (R() < 0.22) st.coinsArr.push({ x: p.x + w / 2, y: p.y - 18, got: false });
+  }
+  addEventListener('pointerdown', function (e) { e.preventDefault(); K.input(); st.target = cv.toLocal(e.clientX, e.clientY).x * LW / W; });
+  addEventListener('pointermove', function (e) { if (st && st.target !== null) st.target = cv.toLocal(e.clientX, e.clientY).x * LW / W; });
+  addEventListener('pointerup', function () { if (st) st.target = null; });
+  var keys = {};
+  addEventListener('keydown', function (e) { if (!keys[e.code]) K.input(); keys[e.code] = 1; });
+  addEventListener('keyup', function (e) { keys[e.code] = 0; });
+  var last = 0;
+  function frame(ts) { var dt = Math.min(0.033, (ts - last) / 1000 || 0); last = ts; if (st.alive) update(dt); draw(dt); requestAnimationFrame(frame); }
+  function update(dt) {
+    st.t += dt; var p = st.p;
+    var ax = 0;
+    if (keys.ArrowLeft || keys.KeyA) ax = -1; if (keys.ArrowRight || keys.KeyD) ax = 1;
+    if (st.target !== null) { var dx = st.target - p.x; p.vx = Math.max(-170, Math.min(170, dx * 7)); }
+    else if (ax) p.vx = Math.max(-170, Math.min(170, p.vx + ax * 700 * dt)); else p.vx *= Math.pow(0.02, dt);
+    if (Math.abs(p.vx) > 10) p.face = p.vx > 0 ? 1 : -1;
+    p.vy += 620 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.x < -10) p.x += LW + 20; if (p.x > LW + 10) p.x -= LW + 20;
+    st.plats.forEach(function (pl) {
+      if (pl.t === 'm') { pl.x += pl.v * dt; if (pl.x < 2 || pl.x + pl.w > LW - 2) pl.v *= -1; }
+      if (pl.broken) { pl.y += 200 * dt; return; }
+      if (p.vy > 0 && p.x > pl.x - 6 && p.x < pl.x + pl.w + 6 && p.y >= pl.y - 2 && p.y - p.vy * dt <= pl.y + 2) {
+        if (pl.t === 'b') { pl.broken = true; K.sfx('drop'); return; }
+        p.y = pl.y; p.vy = pl.t === 's' ? -540 : -335; K.sfx(pl.t === 's' ? 'boost' : 'jump');
+      }
+    });
+    st.coinsArr.forEach(function (c) { if (!c.got && Math.abs(c.x - p.x) < 12 && Math.abs(c.y - (p.y - 18)) < 18) { c.got = true; st.coins++; K.sfx('coin'); } });
+    var targetCam = Math.min(st.cam, p.y - LH * 0.45); st.cam = targetCam;
+    st.maxH = Math.max(st.maxH, 330 - p.y);
+    while (st.top > st.cam - 60) addPlat();
+    st.plats = st.plats.filter(function (pl) { return pl.y < st.cam + LH + 40; });
+    st.coinsArr = st.coinsArr.filter(function (c) { return c.y < st.cam + LH + 20 && !c.got; });
+    st.score = Math.floor(st.maxH) + st.coins * 50;
+    if (p.y > st.cam + LH + 30) die();
+    if (Math.floor(st.t * 2) !== Math.floor((st.t - dt) * 2)) K.score(st.score);
+  }
+  function die() { st.alive = false; K.sfx('hit'); setTimeout(function () { K.end(st.score, { altura: Math.floor(st.maxH), monedas: st.coins }); }, 700); }
+  function draw(dt) {
+    var cam = Math.round(st.cam);
+    g.fillStyle = '#0B1F14'; g.fillRect(0, 0, LW, LH);
+    var bgi = K.img('art.bg');
+    if (bgi) { g.imageSmoothingEnabled = false; var bh2 = LH * 1.4, off2 = ((-cam * 0.15) % bh2 + bh2) % bh2; g.drawImage(bgi, 0, off2 - bh2, LW, bh2); g.drawImage(bgi, 0, off2, LW, bh2); }
+    else {
+    // estrellas de fondo con paralaje
+    g.fillStyle = '#1F6B45';
+    for (var i = 0; i < 40; i++) { var sx = (i * 53) % LW, sy = ((i * 97 - cam * 0.3) % LH + LH) % LH; g.fillRect(sx, sy, 2, 2); }
+    g.fillStyle = '#14532D'; for (var j = 0; j < 6; j++) { var by = ((j * 140 - cam * 0.5) % (LH + 140) + LH + 140) % (LH + 140) - 70; g.fillRect((j * 70) % LW, by, 30, 60); }
+    }
+    var bat = K.img('art.px_murcielago'); if (bat) { var bx2 = ((st.t * 22) % (LW + 40)) - 20, by2 = 60 + Math.sin(st.t * 1.7) * 18, bf = 0.75 + Math.abs(Math.sin(st.t * 9)) * 0.25; g.globalAlpha = 0.8; g.imageSmoothingEnabled = true; g.drawImage(bat, bx2, by2, 18 * bf, 10); g.imageSmoothingEnabled = false; g.globalAlpha = 1; }
+    st.plats.forEach(function (pl) {
+      var y = Math.round(pl.y - cam), x = Math.round(pl.x), c = pl.t === 'm' ? '#2B45D8' : pl.t === 'b' ? '#8B5E34' : pl.t === 's' ? '#E8B71A' : '#A3E635';
+      var pi = K.img(pl.t === 'm' ? 'art.px_metal' : pl.t === 'b' ? 'art.px_madera' : 'art.px_hierba');
+      if (pi) { g.imageSmoothingEnabled = true; var pw = pl.w + 6, ph = pw * pi.height / pi.width; g.drawImage(pi, x - 3, y - 2, pw, ph); if (pl.t === 's') { var sp = K.img('art.px_muelle'); if (sp) g.drawImage(sp, x + pl.w / 2 - 6, y - 10, 12, 10); } g.imageSmoothingEnabled = false; return; }
+      g.fillStyle = '#131210'; g.fillRect(x - 1, y - 1, Math.round(pl.w) + 2, 7);
+      g.fillStyle = c; g.fillRect(x, y, Math.round(pl.w), 5); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x, y, Math.round(pl.w), 1);
+      if (pl.t === 'b') { g.fillStyle = '#131210'; g.fillRect(x + pl.w / 2, y, 1, 5); }
+      if (pl.t === 's') { g.fillStyle = '#E5391B'; g.fillRect(x + pl.w / 2 - 4, y - 5, 8, 5); g.fillStyle = '#131210'; g.fillRect(x + pl.w / 2 - 4, y - 6, 8, 1); }
+    });
+    var mi = K.img('art.px_moneda');
+    st.coinsArr.forEach(function (c) { var y = Math.round(c.y - cam), x = Math.round(c.x); if (mi) { var mw = 10 * Math.max(0.3, Math.abs(Math.sin(st.t * 4 + c.x))); g.imageSmoothingEnabled = true; g.drawImage(mi, x - mw / 2, y - 5, mw, 10); g.imageSmoothingEnabled = false; return; } g.fillStyle = '#131210'; g.fillRect(x - 4, y - 4, 8, 8); g.fillStyle = '#F5C542'; g.fillRect(x - 3, y - 3, 6, 6); g.fillStyle = '#fff'; g.fillRect(x - 2, y - 2, 2, 2); });
+    var p = st.p, key = p.vy < -60 ? 'pixel.jump' : Math.abs(p.vx) > 40 ? ['pixel.run1', 'pixel.run2', 'pixel.run3', 'pixel.run2'][Math.floor(st.t * 10) % 4] : 'pixel.idle';
+    var img = K.img(key) || K.img('pixel.idle');
+    var px = Math.round(p.x), py = Math.round(p.y - cam);
+    g.save(); g.imageSmoothingEnabled = false;
+    if (img) { g.translate(px, py); g.scale(p.face, 1); g.drawImage(img, -13, -39, 26, 39); }
+    else { g.fillStyle = K.pal.top; g.fillRect(px - 6, py - 22, 12, 12); g.fillStyle = K.pal.skin; g.fillRect(px - 6, py - 34, 12, 12); g.fillStyle = K.pal.bottom; g.fillRect(px - 6, py - 10, 12, 10); }
+    g.restore();
+    cv.begin(); ctx.imageSmoothingEnabled = false; ctx.drawImage(low, 0, 0, W, H);
+    K.text(ctx, String(st.score), W / 2, 48, 40, '#FFF6EC');
+    if (st.t < 3 && st.alive) K.text(ctx, 'MANTÉN EL DEDO Y MUÉVELO', W / 2, 610, 14, '#FFF6EC');
+    cv.end();
+  }
+  reset(); requestAnimationFrame(function (ts) { last = ts; draw(0); });
+  K.onStart(function () { reset(); requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); }); });
+})();
+</script>
+</body></html>

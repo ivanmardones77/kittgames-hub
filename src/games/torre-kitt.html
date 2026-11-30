@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="es" data-kgh-game="torre-kitt">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>TORRE KITT · KITTGAMES</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}canvas{display:block}</style>
+<script>/*KGH_BRIDGE*/</script></head>
+<body>
+<script>
+// TORRE KITT — apilar con precisión. Tu avatar sube a lo alto de la torre en cada bloque.
+(function () {
+  var K = window.KGH, cv = K.canvas('#F2A0A0'), ctx = cv.ctx, W = cv.W, H = cv.H, P = K.particles();
+  var BH = 28, COLS = ['#E8B71A', '#2B45D8', '#1F6B45', '#C9A7E8', '#E5391B', '#0EA5B7', '#F4F1EA'], R, st;
+  function reset() {
+    R = K.rng(K.seed);
+    st = { t: 0, alive: true, stack: [{ x: 80, w: 200, c: '#131210' }], cur: null, cam: 0, camT: 0, score: 0, perfect: 0, combo: 0, chunks: [], jump: 0, fall: null, flash: 0 };
+    nextBlock();
+  }
+  function topY(i) { return 560 - i * BH; }
+  function nextBlock() {
+    var top = st.stack[st.stack.length - 1], n = st.stack.length;
+    var dir = R() < 0.5 ? -1 : 1, speed = Math.min(330, 130 + n * 7);
+    st.cur = { x: dir < 0 ? W + 30 - top.w : -30, w: top.w, v: speed * -dir, c: COLS[n % COLS.length] };
+    if (n > 8) st.camT = (n - 8) * BH;
+  }
+  function drop() {
+    if (!st.alive || !st.cur) return; K.input();
+    var top = st.stack[st.stack.length - 1], c = st.cur;
+    var off = c.x - top.x;
+    if (Math.abs(off) < 5) { c.x = top.x; st.combo++; st.perfect++; K.sfx('perfect'); st.flash = 0.25; K.pop('art.ui_perfecto', W / 2, 170, 220); if (st.combo >= 3) { var grow = Math.min(8, 200 - c.w); c.w += grow; c.x -= grow / 2; } P.burst(c.x + c.w / 2, topY(st.stack.length) - st.cam, '#FFF6EC', 14, 160); }
+    else {
+      st.combo = 0;
+      var l = Math.max(c.x, top.x), r = Math.min(c.x + c.w, top.x + top.w);
+      if (r - l <= 2) { st.chunks.push({ x: c.x, y: topY(st.stack.length), w: c.w, c: c.c, vy: 0, vx: c.v * 0.3, rot: 0 }); st.cur = null; die(); return; }
+      var cutX = c.x < top.x ? c.x : r, cutW = c.w - (r - l);
+      st.chunks.push({ x: cutX, y: topY(st.stack.length), w: cutW, c: c.c, vy: 0, vx: c.x < top.x ? -60 : 60, rot: 0 });
+      c.x = l; c.w = r - l; K.sfx('drop');
+    }
+    st.stack.push({ x: c.x, w: c.w, c: c.c }); st.jump = 0.35;
+    st.score = st.stack.length - 1 + st.perfect;
+    K.score(st.score);
+    nextBlock();
+  }
+  addEventListener('pointerdown', function (e) { e.preventDefault(); drop(); });
+  addEventListener('keydown', function (e) { if (e.code === 'Space') drop(); });
+  function die() { st.alive = false; K.sfx('hit'); var t = st.stack[st.stack.length - 1]; st.fall = { x: t.x + t.w / 2, y: topY(st.stack.length - 1), vy: -300, vx: 80, r: 0 }; setTimeout(function () { K.end(st.score, { bloques: st.stack.length - 1, perfectos: st.perfect }); }, 1400); }
+  var last = 0;
+  function frame(ts) { var dt = Math.min(0.033, (ts - last) / 1000 || 0); last = ts; update(dt); draw(dt); requestAnimationFrame(frame); }
+  function update(dt) {
+    st.t += dt;
+    if (st.cur) { var c = st.cur; c.x += c.v * dt; if (c.x < -30) { c.x = -30; c.v = Math.abs(c.v); } if (c.x + c.w > W + 30) { c.x = W + 30 - c.w; c.v = -Math.abs(c.v); } }
+    st.cam += (st.camT - st.cam) * Math.min(1, dt * 5);
+    st.chunks.forEach(function (k) { k.vy += 900 * dt; k.y += k.vy * dt; k.x += k.vx * dt; k.rot += dt * (k.vx > 0 ? 2 : -2); });
+    st.chunks = st.chunks.filter(function (k) { return k.y - st.cam < H + 100; });
+    st.jump = Math.max(0, st.jump - dt); st.flash = Math.max(0, st.flash - dt);
+    if (st.fall) { st.fall.vy += 900 * dt; st.fall.y += st.fall.vy * dt; st.fall.x += st.fall.vx * dt; st.fall.r += dt * 5; }
+  }
+  function block(x, y, w, c) { var bi = K.tint('art.tw_bloque', c); if (bi && w > 4) { K.draw3(ctx, bi, x - 2, y - 3, w + 4, BH + 5, 0.13); return; } ctx.fillStyle = c; ctx.strokeStyle = '#131210'; ctx.lineWidth = 3; ctx.fillRect(x, y, w, BH); ctx.strokeRect(x, y, w, BH); ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(x + 3, y + 3, w - 6, 4); }
+  function draw(dt) {
+    cv.begin();
+    var bgi = K.img('art.bg');
+    if (bgi) ctx.drawImage(bgi, 0, Math.min(0, -60 + st.cam * 0.1), W, H + 60);
+    else { var sky = ctx.createLinearGradient(0, 0, 0, H); sky.addColorStop(0, '#2B45D8'); sky.addColorStop(1, '#F2A0A0'); ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H); }
+    // nubes y globo con paralaje
+    var nb = K.img('art.tw_nube'), gl = K.img('art.tw_globo');
+    if (nb) { for (var ni = 0; ni < 4; ni++) { var nw = 110 + ni * 18, nx = ((ni * 137 + st.t * (8 + ni * 3)) % (W + nw)) - nw, ny = ((ni * 170 + st.cam * 0.35) % 760) - 80; ctx.globalAlpha = 0.85; ctx.drawImage(nb, nx, ny, nw, nw * nb.height / nb.width); } ctx.globalAlpha = 1; }
+    if (gl) { var gy = ((300 + st.cam * 0.2) % 900) - 160, gx = 40 + Math.sin(st.t * 0.4) * 20; ctx.drawImage(gl, W - 90 - gx * 0.3, gy + Math.sin(st.t) * 6, 56, 56 * gl.height / gl.width); }
+    ctx.save(); ctx.translate(0, st.cam);
+    ctx.fillStyle = '#131210'; ctx.fillRect(0, 588, W, 200);
+    st.stack.forEach(function (b, i) { block(b.x, topY(i), b.w, i === 0 ? '#3A3833' : b.c); });
+    if (st.cur) block(st.cur.x, topY(st.stack.length), st.cur.w, st.cur.c);
+    st.chunks.forEach(function (k) { ctx.save(); ctx.translate(k.x + k.w / 2, k.y + BH / 2); ctx.rotate(k.rot); block(-k.w / 2, -BH / 2, k.w, k.c); ctx.restore(); });
+    // avatar en lo alto
+    var t = st.stack[st.stack.length - 1], ax = t.x + t.w / 2, ay = topY(st.stack.length - 1) - (st.jump > 0 ? Math.sin((st.jump / 0.35) * Math.PI) * 26 : 0), hh = 74;
+    if (st.fall) { ax = st.fall.x; ay = st.fall.y; }
+    var img = K.img(st.fall ? 'body.jump' : st.jump > 0 ? 'body.jump' : st.combo >= 3 ? 'body.win' : 'body.idle');
+    ctx.save(); if (st.fall) { ctx.translate(ax, ay - hh / 2); ctx.rotate(st.fall.r); ctx.translate(-ax, -(ay - hh / 2)); }
+    if (img) ctx.drawImage(img, ax - hh * 0.34, ay - hh + 4, hh * 0.675, hh); else K.drawDefault(ctx, ax, ay, hh);
+    ctx.restore();
+    P.step(ctx, dt);
+    ctx.restore();
+    if (st.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + st.flash + ')'; ctx.fillRect(0, 0, W, H); }
+    K.drawPops(ctx, dt);
+    K.text(ctx, String(st.score), W / 2, 70, 56, '#FFF6EC');
+    if (st.combo >= 2) K.text(ctx, 'PERFECTO ×' + st.combo, W / 2, 118, 20, '#E8B71A');
+    if (st.t < 3 && st.alive) K.text(ctx, 'TOCA PARA SOLTAR EL BLOQUE', W / 2, 620, 14, '#FFF6EC');
+    cv.end();
+  }
+  reset(); requestAnimationFrame(function (ts) { last = ts; draw(0); });
+  var started = false;
+  K.onStart(function () { reset(); started = true; requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); }); });
+})();
+</script>
+</body></html>

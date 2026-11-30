@@ -1,0 +1,501 @@
+{
+ "model": "GPT 2.6 (Magnific, mode gpt-2-6) / gpt-image via Codex",
+ "folder": "src/assets/art/g",
+ "note": "Cada archivo se carga por nombre. Regenerar = sustituir <name>.webp con el mismo nombre y npm run build.",
+ "assets": [
+  {
+   "name": "run_valla",
+   "game": "kitt-run",
+   "w": 180,
+   "h": 180,
+   "transparent": true,
+   "prompt": "Single game obstacle: a red and white striped street construction barrier on two feet with orange warning lights, side view. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "run_cono",
+   "game": "kitt-run",
+   "w": 140,
+   "h": 140,
+   "transparent": true,
+   "prompt": "Single game obstacle: an orange traffic cone with white reflective stripes, side view. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "run_cubo",
+   "game": "kitt-run",
+   "w": 160,
+   "h": 160,
+   "transparent": true,
+   "prompt": "Single game obstacle: a green metal wheelie trash bin with a closed lid, side view. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "run_iman",
+   "game": "kitt-run",
+   "w": 112,
+   "h": 112,
+   "transparent": true,
+   "prompt": "Single game power-up: a big red and silver horseshoe magnet with blue sparkles, slightly tilted. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "run_escudo",
+   "game": "kitt-run",
+   "w": 112,
+   "h": 112,
+   "transparent": true,
+   "prompt": "Single game power-up: a round glowing cyan energy shield bubble with a golden star emblem in the middle. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "run_acera",
+   "game": "kitt-run",
+   "w": 720,
+   "h": 240,
+   "transparent": false,
+   "prompt": "Seamless horizontally tileable side-view game ground strip: a city sidewalk with grey paving stones and a red-brown kerb on top, asphalt road edge below, seen straight from the side, glossy 3D cartoon mobile game style, fills the whole image, no objects, no text. Aspect 3:1, opaque."
+  },
+  {
+   "name": "run_props",
+   "game": "kitt-run",
+   "w": 1080,
+   "h": 360,
+   "transparent": true,
+   "prompt": "A row of foreground street props for a side-scrolling game, seen straight from the side on one baseline: street lamp, small round tree in a pot, fire hydrant, park bench, street lamp, spaced out. Aspect 3:1. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "fx_polvo",
+   "game": "kitt-run",
+   "w": 128,
+   "h": 128,
+   "transparent": true,
+   "prompt": "Single game effect sprite: a soft puffy cartoon dust cloud puff in light beige and white. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "fx_explosion",
+   "game": "turbo-kitt",
+   "w": 256,
+   "h": 256,
+   "transparent": true,
+   "prompt": "Single game effect sprite: a cartoon explosion burst with orange and yellow fire, puffy smoke and sparks. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "tb_road",
+   "game": "turbo-kitt",
+   "w": 540,
+   "h": 965,
+   "transparent": false,
+   "prompt": "Seamless vertically tileable top-down background for a 3-lane racing game: dark grey asphalt road from top to bottom in the middle 75% of the width, red and white kerbs on both edges, green grass with small bushes on both sides. No lane markings, no cars, no text. Glossy 3D cartoon mobile game style, fills the whole image, opaque, aspect 9:16."
+  },
+  {
+   "name": "tb_camion",
+   "game": "turbo-kitt",
+   "w": 130,
+   "h": 200,
+   "transparent": true,
+   "prompt": "Top-down view of a single 3D cartoon toy delivery truck with yellow cab and white box cargo. Seen exactly from above with the front pointing up, centered, glossy 3D cartoon mobile racing game style, soft lighting, transparent background, nothing else."
+  },
+  {
+   "name": "tb_taxi",
+   "game": "turbo-kitt",
+   "w": 130,
+   "h": 200,
+   "transparent": true,
+   "prompt": "Top-down view of a single 3D cartoon toy taxi car, yellow with a checkered stripe and a roof sign. Seen exactly from above with the front pointing up, centered, glossy 3D cartoon mobile racing game style, soft lighting, transparent background, nothing else."
+  },
+  {
+   "name": "tb_policia",
+   "game": "turbo-kitt",
+   "w": 130,
+   "h": 200,
+   "transparent": true,
+   "prompt": "Top-down view of a single 3D cartoon toy police car, blue and white with red and blue roof lights. Seen exactly from above with the front pointing up, centered, glossy 3D cartoon mobile racing game style, soft lighting, transparent background, nothing else."
+  },
+  {
+   "name": "tb_bus",
+   "game": "turbo-kitt",
+   "w": 130,
+   "h": 220,
+   "transparent": true,
+   "prompt": "Top-down view of a single 3D cartoon toy city bus, green and white, long body with roof vents. Seen exactly from above with the front pointing up, centered, glossy 3D cartoon mobile racing game style, soft lighting, transparent background, nothing else."
+  },
+  {
+   "name": "tb_cabrio",
+   "game": "turbo-kitt",
+   "w": 130,
+   "h": 200,
+   "transparent": true,
+   "prompt": "Top-down view of a single 3D cartoon toy pink convertible car with white seats. Seen exactly from above with the front pointing up, centered, glossy 3D cartoon mobile racing game style, soft lighting, transparent background, nothing else."
+  },
+  {
+   "name": "tb_turbo",
+   "game": "turbo-kitt",
+   "w": 112,
+   "h": 112,
+   "transparent": true,
+   "prompt": "Single racing game pickup seen from above: a glowing cyan and white boost pad tile with three chevron arrows pointing up. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "tw_bloque",
+   "game": "torre-kitt",
+   "w": 640,
+   "h": 220,
+   "transparent": true,
+   "prompt": "Single game asset: one long rounded toy building block plank (6 times wider than tall) with soft bevelled edges and two subtle studs on top, very light grey almost white glossy plastic (it gets tinted in game), front view. Aspect 3:1. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "tw_nube",
+   "game": "torre-kitt",
+   "w": 320,
+   "h": 160,
+   "transparent": true,
+   "prompt": "Single fluffy white cartoon cloud, soft and puffy, slight blue shading underneath. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "tw_globo",
+   "game": "torre-kitt",
+   "w": 200,
+   "h": 300,
+   "transparent": true,
+   "prompt": "A cute cartoon hot air balloon with red and yellow stripes and a small wicker basket. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "ui_perfecto",
+   "game": "torre-kitt",
+   "w": 560,
+   "h": 190,
+   "transparent": true,
+   "prompt": "Game UI badge with the exact text \"¡PERFECTO!\" in bold chunky 3D yellow-orange letters with a thick dark purple outline and sparkles, slightly tilted. Aspect 3:1. Glossy casual mobile game style, centered, transparent background, nothing else."
+  },
+  {
+   "name": "px_hierba",
+   "game": "pixel-salto",
+   "w": 200,
+   "h": 70,
+   "transparent": true,
+   "prompt": "Single 16-bit pixel art floating grass-topped dirt platform, about 5 times wider than tall, side view. Aspect 3:1. Clean 16-bit pixel art, crisp pixels, transparent background, nothing else in the image."
+  },
+  {
+   "name": "px_metal",
+   "game": "pixel-salto",
+   "w": 200,
+   "h": 70,
+   "transparent": true,
+   "prompt": "Single 16-bit pixel art floating blue metal moving platform with rivets and small side thrusters, about 5 times wider than tall, side view. Aspect 3:1. Clean 16-bit pixel art, crisp pixels, transparent background, nothing else in the image."
+  },
+  {
+   "name": "px_madera",
+   "game": "pixel-salto",
+   "w": 200,
+   "h": 70,
+   "transparent": true,
+   "prompt": "Single 16-bit pixel art cracked brittle wooden plank platform with broken edges, about 5 times wider than tall, side view. Aspect 3:1. Clean 16-bit pixel art, crisp pixels, transparent background, nothing else in the image."
+  },
+  {
+   "name": "px_muelle",
+   "game": "pixel-salto",
+   "w": 96,
+   "h": 96,
+   "transparent": true,
+   "prompt": "Single 16-bit pixel art red and yellow bouncy spring trampoline pad, side view. Clean 16-bit pixel art, crisp pixels, transparent background, nothing else in the image."
+  },
+  {
+   "name": "px_moneda",
+   "game": "pixel-salto",
+   "w": 64,
+   "h": 64,
+   "transparent": true,
+   "prompt": "Single 16-bit pixel art shiny round gold coin with a star embossed in the middle, front view. Clean 16-bit pixel art, crisp pixels, transparent background, nothing else in the image."
+  },
+  {
+   "name": "px_murcielago",
+   "game": "pixel-salto",
+   "w": 96,
+   "h": 96,
+   "transparent": true,
+   "prompt": "Single 16-bit pixel art cute purple bat enemy with spread wings and big eyes, front view. Clean 16-bit pixel art, crisp pixels, transparent background, nothing else in the image."
+  },
+  {
+   "name": "px_slime",
+   "game": "pixel-salto",
+   "w": 96,
+   "h": 96,
+   "transparent": true,
+   "prompt": "Single 16-bit pixel art cute green jelly slime blob enemy with shiny highlight and angry eyes. Clean 16-bit pixel art, crisp pixels, transparent background, nothing else in the image."
+  },
+  {
+   "name": "bl_tile",
+   "game": "bloques-kitt",
+   "w": 128,
+   "h": 128,
+   "transparent": true,
+   "prompt": "Single square puzzle game tile: a glossy jelly candy cube seen from the front, rounded corners, very light grey almost white translucent jelly (it gets tinted in game) with a strong white shine top-left. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "ui_combo",
+   "game": "bloques-kitt",
+   "w": 560,
+   "h": 190,
+   "transparent": true,
+   "prompt": "Game UI badge with the exact text \"¡COMBO!\" in bold chunky 3D letters with a pink-to-purple gradient, thick outline, small stars around. Aspect 3:1. Glossy casual mobile game style, centered, transparent background, nothing else."
+  },
+  {
+   "name": "sl_cereza",
+   "game": "slots",
+   "w": 256,
+   "h": 256,
+   "transparent": true,
+   "prompt": "Slot machine symbol: two shiny red cherries with a green leaf. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "sl_limon",
+   "game": "slots",
+   "w": 256,
+   "h": 256,
+   "transparent": true,
+   "prompt": "Slot machine symbol: a shiny yellow lemon with a small green leaf. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "sl_campana",
+   "game": "slots",
+   "w": 256,
+   "h": 256,
+   "transparent": true,
+   "prompt": "Slot machine symbol: a shiny golden bell with a red ribbon bow on top. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "sl_bar",
+   "game": "slots",
+   "w": 256,
+   "h": 256,
+   "transparent": true,
+   "prompt": "Slot machine symbol: a classic black \"BAR\" plate with the exact text \"BAR\" in bold gold 3D letters and a gold border. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "sl_siete",
+   "game": "slots",
+   "w": 256,
+   "h": 256,
+   "transparent": true,
+   "prompt": "Slot machine symbol: a big lucky number \"7\" in glossy 3D red with a thick gold outline. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "ui_granpremio",
+   "game": "slots",
+   "w": 640,
+   "h": 215,
+   "transparent": true,
+   "prompt": "Casino banner with the exact text \"¡GRAN PREMIO!\" in huge bold 3D gold letters with red outline, gold coins bursting around. Aspect 3:1. Glossy casual mobile game style, centered, transparent background, nothing else."
+  },
+  {
+   "name": "bi_bola",
+   "game": "bingo",
+   "w": 128,
+   "h": 128,
+   "transparent": true,
+   "prompt": "A single glossy bingo ball, pure white, round, with an empty white circle in the middle for a number (no text). It gets tinted in game. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "bi_bombo",
+   "game": "bingo",
+   "w": 320,
+   "h": 320,
+   "transparent": true,
+   "prompt": "A golden bingo cage drum on a red stand with a crank handle, full of colourful bingo balls. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "ui_bingo",
+   "game": "bingo",
+   "w": 640,
+   "h": 215,
+   "transparent": true,
+   "prompt": "Casino banner with the exact text \"¡BINGO!\" in huge bold 3D magenta and yellow letters, thick dark outline, bingo balls and confetti around. Aspect 3:1. Glossy casual mobile game style, centered, transparent background, nothing else."
+  },
+  {
+   "name": "ui_linea",
+   "game": "bingo",
+   "w": 560,
+   "h": 190,
+   "transparent": true,
+   "prompt": "Casino banner with the exact text \"¡LÍNEA!\" in bold 3D cyan and white letters with dark blue outline. Aspect 3:1. Glossy casual mobile game style, centered, transparent background, nothing else."
+  },
+  {
+   "name": "pa_mesa",
+   "game": "parchis",
+   "w": 512,
+   "h": 512,
+   "transparent": false,
+   "prompt": "Seamless top-down texture of a warm polished wooden game table with soft wood grain and subtle vignette, cartoon mobile game style, fills the whole image, opaque, no objects."
+  },
+  {
+   "name": "pa_ficha",
+   "game": "parchis",
+   "w": 128,
+   "h": 128,
+   "transparent": true,
+   "prompt": "A single parcheesi/ludo pawn with a ball head, very light grey almost white glossy plastic (it gets tinted in game), three-quarter view from above. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "pa_d1",
+   "game": "parchis",
+   "w": 128,
+   "h": 128,
+   "transparent": true,
+   "prompt": "Six white glossy rounded dice in one row, evenly spaced, each seen from the front showing 1,2,3,4,5,6 red pips (this file = die 1). Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image.",
+   "from": "pa_dados",
+   "split": [
+    0,
+    6
+   ]
+  },
+  {
+   "name": "pa_d2",
+   "game": "parchis",
+   "w": 128,
+   "h": 128,
+   "transparent": true,
+   "prompt": "Six white glossy rounded dice in one row, evenly spaced, each seen from the front showing 1,2,3,4,5,6 red pips (this file = die 2). Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image.",
+   "from": "pa_dados",
+   "split": [
+    1,
+    6
+   ]
+  },
+  {
+   "name": "pa_d3",
+   "game": "parchis",
+   "w": 128,
+   "h": 128,
+   "transparent": true,
+   "prompt": "Six white glossy rounded dice in one row, evenly spaced, each seen from the front showing 1,2,3,4,5,6 red pips (this file = die 3). Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image.",
+   "from": "pa_dados",
+   "split": [
+    2,
+    6
+   ]
+  },
+  {
+   "name": "pa_d4",
+   "game": "parchis",
+   "w": 128,
+   "h": 128,
+   "transparent": true,
+   "prompt": "Six white glossy rounded dice in one row, evenly spaced, each seen from the front showing 1,2,3,4,5,6 red pips (this file = die 4). Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image.",
+   "from": "pa_dados",
+   "split": [
+    3,
+    6
+   ]
+  },
+  {
+   "name": "pa_d5",
+   "game": "parchis",
+   "w": 128,
+   "h": 128,
+   "transparent": true,
+   "prompt": "Six white glossy rounded dice in one row, evenly spaced, each seen from the front showing 1,2,3,4,5,6 red pips (this file = die 5). Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image.",
+   "from": "pa_dados",
+   "split": [
+    4,
+    6
+   ]
+  },
+  {
+   "name": "pa_d6",
+   "game": "parchis",
+   "w": 128,
+   "h": 128,
+   "transparent": true,
+   "prompt": "Six white glossy rounded dice in one row, evenly spaced, each seen from the front showing 1,2,3,4,5,6 red pips (this file = die 6). Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image.",
+   "from": "pa_dados",
+   "split": [
+    5,
+    6
+   ]
+  },
+  {
+   "name": "po_dorso",
+   "game": "poker",
+   "w": 180,
+   "h": 260,
+   "transparent": true,
+   "prompt": "The back of a single playing card, rounded corners, deep purple with ornate gold border and a gold cat-head emblem with a small crown in the centre. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "po_tapete",
+   "game": "poker",
+   "w": 540,
+   "h": 960,
+   "transparent": false,
+   "prompt": "Top-down view of a rich green felt poker table with soft central spotlight, thin gold oval line and dark vignette, fills the whole image, opaque, no cards, no chips, no text, aspect 9:16."
+  },
+  {
+   "name": "po_fichas",
+   "game": "poker",
+   "w": 200,
+   "h": 200,
+   "transparent": true,
+   "prompt": "A small stack of glossy casino poker chips, red, blue and gold with white edge stripes. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "ui_record",
+   "game": "hub",
+   "w": 560,
+   "h": 190,
+   "transparent": true,
+   "prompt": "Game UI badge with the exact text \"¡NUEVO RÉCORD!\" in bold chunky 3D gold letters, thick dark purple outline, small golden trophy on the left. Aspect 3:1. Glossy casual mobile game style, centered, transparent background, nothing else."
+  },
+  {
+   "name": "ui_reto",
+   "game": "hub",
+   "w": 560,
+   "h": 190,
+   "transparent": true,
+   "prompt": "Game UI badge with the exact text \"RETO GANADO\" in bold chunky 3D green letters, thick dark outline, two crossed swords behind. Aspect 3:1. Glossy casual mobile game style, centered, transparent background, nothing else."
+  },
+  {
+   "name": "ui_verificada",
+   "game": "hub",
+   "w": 128,
+   "h": 128,
+   "transparent": true,
+   "prompt": "Game UI icon: glossy blue shield with a big white check mark and thin gold rim (verified). Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "ui_nivel",
+   "game": "hub",
+   "w": 256,
+   "h": 256,
+   "transparent": true,
+   "prompt": "Game UI level-up emblem: glossy purple star badge with golden rim and wings, empty round centre for a number, light rays (no text). Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "ui_candado",
+   "game": "hub",
+   "w": 128,
+   "h": 128,
+   "transparent": true,
+   "prompt": "Game UI icon: chunky glossy golden padlock, closed, with keyhole. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "ui_corona",
+   "game": "hub",
+   "w": 160,
+   "h": 160,
+   "transparent": true,
+   "prompt": "Game UI icon: shiny golden royal crown with red and blue gems. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "ui_racha",
+   "game": "hub",
+   "w": 128,
+   "h": 128,
+   "transparent": true,
+   "prompt": "Game UI icon: stylized cartoon flame, orange-yellow with hot white core (daily streak). Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "ui_confeti",
+   "game": "hub",
+   "w": 384,
+   "h": 384,
+   "transparent": true,
+   "prompt": "A burst of colourful party confetti pieces and streamers flying outwards with a few small gold stars. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  }
+ ]
+}
