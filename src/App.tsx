@@ -7,6 +7,7 @@ import { Home } from './screens/Home';
 import { Social } from './screens/Social';
 import { Bazar } from './screens/Bazar';
 import { Profile } from './screens/Profile';
+import { Friends } from './screens/Friends';
 import { Editor } from './screens/Editor';
 import { PlayScreen } from './screens/Play';
 import { GameSheet } from './screens/GameSheet';
@@ -33,8 +34,15 @@ export default function App() {
   useEffect(() => { boot(); }, []);
   const nav = stack[stack.length - 1];
   useEffect(() => { setPresence(nav.s); window.scrollTo(0, 0); }, [nav.s, !!me]);
-  const go = (n: Nav) => setStack((st) => (['home', 'social', 'bazar', 'perfil'].includes(n.s) ? [{ s: 'home' }, ...(n.s === 'home' ? [] : [n])] : [...st, n]));
+  const go = (n: Nav) => setStack((st) => (['home', 'social', 'bazar', 'perfil', 'amigos'].includes(n.s) ? [{ s: 'home' }, ...(n.s === 'home' ? [] : [n])] : [...st, n]));
   const back = () => setStack((st) => (st.length > 1 ? st.slice(0, -1) : st));
+  // Enlace de invitación (…#amigo=KITT-XXX-XXX): abre Amigos con el código ya puesto (tras crear el avatar si hace falta)
+  useEffect(() => {
+    if (!me) return;
+    const m = location.hash.match(/amigo=([\w-]+)/i); if (!m) return;
+    history.replaceState(null, '', location.pathname + location.search);
+    setStack([{ s: 'home' }, { s: 'amigos', p: { code: decodeURIComponent(m[1]) } }]);
+  }, [!!me]);
 
   if (!ready) return <div className="h-full flex flex-col items-center justify-center gap-4 grain"><div className="scale-150"><Logo /></div><div className="mono text-[11px] text-ink2">CONECTANDO CON LA COMUNIDAD…</div></div>;
   if (!me) return <><Onboarding /><Toasts /><Popups /></>;
@@ -52,6 +60,7 @@ export default function App() {
       {nav.s === 'social' && <Social go={go} p={nav.p} />}
       {nav.s === 'bazar' && <Bazar go={go} />}
       {nav.s === 'perfil' && <Profile go={go} />}
+      {nav.s === 'amigos' && <Friends key={nav.p?.code || 'f'} go={go} p={nav.p} />}
       {nav.s === 'jugador' && <Profile go={go} uid={nav.p?.uid} />}
       {nav.s === 'editor' && <div className="max-w-[560px] md:max-w-[860px] mx-auto px-3 pb-28 pt-2"><h1 className="font-display font-black uppercase text-[34px] leading-none mb-3">Tu avatar</h1><Editor initial={me.dna} onSave={(d) => { if (saveDNA(d)) back(); }} /></div>}
       {nav.s === 'pase' && <Pase />}
