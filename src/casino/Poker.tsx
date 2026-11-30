@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Users } from 'lucide-react';
 import { useStore, casinoRound, toast, setPresence } from '../lib/store';
 import { Avatar, Btn, BotTag, cx } from '../components/ui';
-import { CasinoFrame } from './common';
+import { CasinoFrame, FitBox } from './common';
 import { newSeed, fmt } from '../lib/rng';
 import { g } from '../lib/gart';
 import { useTable, botSeats } from './table';
@@ -57,6 +57,19 @@ export function Poker({ back }: { back: () => void }) {
 }
 
 const POS = [{ x: 50, y: 86 }, { x: 9, y: 50 }, { x: 50, y: 12 }, { x: 91, y: 50 }]; // abajo (tú), izquierda, arriba, derecha
+const POS_H = [{ x: 50, y: 76 }, { x: 8, y: 50 }, { x: 50, y: 16 }, { x: 92, y: 50 }]; // mesa en horizontal
+// Mesa en horizontal cuando así se ve más grande (pantallas apaisadas, ordenador); en vertical en el móvil.
+function useHorizontal() {
+  const calc = () => {
+    const H = window.innerHeight - 56 - 52 - 112; // cabecera, barra de chat y botones
+    const kv = Math.min((Math.min(window.innerWidth, 560) - 24) / 440, H / 680);
+    const kh = Math.min((Math.min(window.innerWidth, 980) - 24) / 680, H / 440);
+    return kh > kv * 1.08;
+  };
+  const [h, setH] = useState(calc);
+  useEffect(() => { const f = () => setH(calc()); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
+  return h;
+}
 
 function PokerTable({ t, back }: { t: typeof TABLES[number]; back: () => void }) {
   const me = useStore((s) => s.me)!;
@@ -87,6 +100,8 @@ function PokerTable({ t, back }: { t: typeof TABLES[number]; back: () => void })
     if (seat?.bot && Math.random() < 0.5) setTimeout(() => T.botSay(seat, 'frase', ['¡Qué mano!', 'GG', 'Te pillé', '¡Uff!'][Math.floor(Math.random() * 4)]), 600);
   }, [s?.hand, s?.phase]);
 
+  const horiz = useHorizontal();
+  const TW = horiz ? 680 : 440, TH = horiz ? 440 : 680;
   const my = T.mySeat >= 0 ? T.mySeat : 0;
   const view = (seat: number) => (seat - my + 4) % 4;
   const myTurn = !!s && s.phase === 'play' && s.toAct === T.mySeat;
@@ -100,14 +115,16 @@ function PokerTable({ t, back }: { t: typeof TABLES[number]; back: () => void })
   useEffect(() => { const k = setInterval(() => setTick((x) => x + 1), 250); return () => clearInterval(k); }, []);
   const left = Math.max(0, 1 - (Date.now() - turnStart.current) / 20000);
 
-  return <CasinoFrame id="poker" back={back}>
-    <div className="max-w-[520px] mx-auto p-3">
+  return <CasinoFrame id="poker" back={back} fit>
+    <div className={cx('flex-1 min-h-0 flex flex-col w-full mx-auto px-3 pt-2', horiz ? 'max-w-[980px]' : 'max-w-[560px]')}>
       <ChatBar chat={T.chat} say={T.say} online={T.online} humans={T.humans} />
-      <div className="relative mx-auto" style={{ width: '100%', maxWidth: 440, aspectRatio: '543 / 840' }}>
-        <img src={g('po_mesa')} alt="" className="absolute inset-0 w-full h-full object-contain" draggable={false} />
-        <div className="absolute left-1/2 top-[4%] -translate-x-1/2 mono text-[10px] text-white/70 tracking-widest">{t.name.toUpperCase()} · {t.stake / 2}/{t.stake}</div>
+      <FitBox w={TW} h={TH}><div className="relative w-full h-full">
+        {horiz
+          ? <img src={g('po_mesa')} alt="" className="absolute object-contain" style={{ width: 440, height: 680, left: 120, top: -120, transform: 'rotate(90deg)' }} draggable={false} />
+          : <img src={g('po_mesa')} alt="" className="absolute inset-0 w-full h-full object-contain" draggable={false} />}
+        <div className={cx('absolute -translate-x-1/2 mono text-[10px] text-white/70 tracking-widest', horiz ? 'left-[24%] top-[12%] -rotate-12' : 'left-1/2 top-[4%]')}>{t.name.toUpperCase()} · {t.stake / 2}/{t.stake}</div>
         {/* mesa central */}
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-2">
+        <div className={cx('absolute left-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-2', horiz ? 'top-[40%]' : 'top-1/2')}>
           <div className="flex gap-1">{[0, 1, 2, 3, 4].map((k) => s?.board[k] ? <motion.div key={k + '-' + s.hand} initial={{ rotateY: 90, y: -10 }} animate={{ rotateY: 0, y: 0 }}><PlayingCard c={s.board[k]} w={40} /></motion.div> : <div key={k} className="rounded-md border border-white/20 bg-black/15" style={{ width: 40, height: 56 }} />)}</div>
           <div className="flex items-center gap-1 bg-black/45 rounded-full px-3 py-1 text-white"><img src={g('po_fichas')} alt="" className="w-6" /><span className="mono text-[12px]">BOTE {fmt(pot)}</span></div>
           {s?.phase === 'show' && s.result && <motion.div initial={{ scale: 0.6, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} className="bg-[#131210]/85 text-[#F5C542] rounded-xl px-3 py-1.5 text-center max-w-[220px]">
@@ -116,7 +133,7 @@ function PokerTable({ t, back }: { t: typeof TABLES[number]; back: () => void })
         </div>
         {/* asientos */}
         {s && s.seats.map((seat, i) => {
-          const p = POS[view(i)]; const isMe = i === T.mySeat; const turn = s.phase === 'play' && s.toAct === i;
+          const p = (horiz ? POS_H : POS)[view(i)]; const isMe = i === T.mySeat; const turn = s.phase === 'play' && s.toAct === i;
           const reveal = s.phase === 'show' && !s.folded[i] && s.result && s.result.winners.length && s.seats.filter((_, k) => !s.folded[k]).length > 1;
           return <div key={i} className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center" style={{ left: `${p.x}%`, top: `${p.y}%` }}>
             <Bubble m={bubbles[seat.uid]} className="-top-10" />
@@ -135,16 +152,16 @@ function PokerTable({ t, back }: { t: typeof TABLES[number]; back: () => void })
           </div>;
         })}
         {!s && <div className="absolute inset-0 flex items-center justify-center text-white mono text-[12px]">SENTÁNDOTE EN LA MESA…</div>}
-      </div>
-      {/* acciones */}
-      <div className="mt-3 min-h-[120px]">
-        {myBest && <div className="mono text-[11px] text-ink2 mb-1">TU JUGADA: {myBest.toUpperCase()}</div>}
+      </div></FitBox>
+      {/* acciones: siempre visibles abajo */}
+      <div className={cx('shrink-0 pt-2 pb-3 w-full mx-auto', horiz && 'max-w-[560px]')}>
+        {myBest && <div className="mono text-[11px] text-ink2 mb-1 truncate">TU JUGADA: {myBest.toUpperCase()}</div>}
         {myTurn && s ? <div className="grid grid-cols-3 gap-2">
           <Btn kind="ghost" onClick={() => T.act({ k: 'fold' })}>Retirarse</Btn>
           <Btn kind="ghost" onClick={() => T.act({ k: need ? 'call' : 'check' })}>{need ? `Igualar ${fmt(need)}` : 'Pasar'}</Btn>
           <Btn onClick={() => T.act({ k: 'raise' })} disabled={s.raises >= 4}>{need ? `Subir +${fmt(betSize(s))}` : `Apostar ${fmt(betSize(s))}`}</Btn>
-        </div> : <div className="brut bg-card p-3 font-serif text-[14px] text-ink2">{!s ? 'Preparando la mesa…' : s.phase === 'show' ? 'Fin de la mano. Enseguida se reparte otra.' : T.mySeat < 0 ? 'Mesa completa: miras la partida hasta que quede un sitio.' : s.folded[T.mySeat] ? 'Te has retirado de esta mano.' : `Turno de ${s.toAct !== null ? s.seats[s.toAct].nick : '…'}`}</div>}
-        <p className="mono text-[10px] text-ink2 mt-3">Límite fijo: apuestas de {t.stake} en preflop y flop, y de {t.stake * 2} en turn y river. Máximo 4 apuestas por ronda. Tienes 20 s por turno.</p>
+        </div> : <div className="brut bg-card px-3 h-[46px] flex items-center font-serif text-[14px] text-ink2 truncate">{!s ? 'Preparando la mesa…' : s.phase === 'show' ? 'Fin de la mano. Enseguida se reparte otra.' : T.mySeat < 0 ? 'Mesa completa: miras la partida hasta que quede un sitio.' : s.folded[T.mySeat] ? 'Te has retirado de esta mano.' : `Turno de ${s.toAct !== null ? s.seats[s.toAct].nick : '…'}`}</div>}
+        <p className="mono text-[9px] text-ink2 mt-1.5 truncate">LÍMITE FIJO {t.stake}/{t.stake * 2} · MÁX. 4 APUESTAS POR RONDA · 20 S POR TURNO</p>
       </div>
     </div>
   </CasinoFrame>;

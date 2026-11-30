@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useStore, casinoRound, casinoPayout, toast } from '../lib/store';
 import { Avatar, Btn, Label, BotTag, cx } from '../components/ui';
-import { CasinoFrame, BetPicker } from './common';
+import { CasinoFrame, BetPicker, FitBox } from './common';
 import { shuffle, mulberry32, newSeed, fmt } from '../lib/rng';
 import { DNA } from '../lib/avatar/dna';
 import { useTable, botSeats, SeatInfo, Engine } from './table';
@@ -136,19 +136,21 @@ export function Parchis({ back }: { back: () => void }) {
 
   const myMoves = g && ME >= 0 && g.turn === ME && g.phase === 'choose' && g.die ? legal(g, ME, g.die) : [];
   const cellXY = (rc: RC) => ({ x: (rc[1] + 0.5) * 20, y: (rc[0] + 0.5) * 20 });
+  // casa de cada color: origen del cuadrado de color (px del tablero de 380) y 4 huecos centrados en su recuadro blanco
+  const BASE_O: [number, number][] = [[220, 0], [220, 220], [0, 220], [0, 0]];
   const fichaPos = (a: number, i: number, p: number) => {
-    if (p === -1) { const [r, c] = BASE_RC[a]; return cellXY([r + (i >> 1) * 3 + 0.5, c + (i & 1) * 3 + 0.5]); }
-    if (p === 71) { const m = cellXY(META_RC[a]); return { x: m.x + (i - 1.5) * 4, y: m.y + (i - 1.5) * 4 }; }
-    if (p > 63) return cellXY(HOME[a][p - 64]);
-    return cellXY(PATH[absOf(a, p)]);
+    if (p === -1) { const [ox, oy] = BASE_O[a]; return { x: ox + 55 + (i & 1) * 50, y: oy + 80 + (i >> 1) * 50 }; }
+    if (p === 71) { const m = cellXY(META_RC[a]); return { x: m.x + (i - 1.5) * 5, y: m.y + 8 + (i - 1.5) * 3 }; }
+    const c = p > 63 ? cellXY(HOME[a][p - 64]) : cellXY(PATH[absOf(a, p)]);
+    return { x: c.x, y: c.y + 7 }; // el pie de la ficha se apoya en la parte baja de la casilla
   };
   const placed = g ? g.f.flatMap((arr, a) => arr.map((p, i) => ({ a, i, p, ...fichaPos(a, i, p) }))) : [];
   const groups: Record<string, number> = {};
-  placed.forEach((f) => { const k = Math.round(f.x) + ',' + Math.round(f.y); const n = groups[k] || 0; groups[k] = n + 1; if (f.p !== -1 && f.p !== 71) { f.x += n * 5 - 2; f.y += n * 5 - 2; } });
-  const corner = [{ l: '78%', t: '8%' }, { l: '78%', t: '78%' }, { l: '8%', t: '78%' }, { l: '8%', t: '8%' }];
-  return <CasinoFrame id="parchis" back={back}>
-    <div className="max-w-[520px] mx-auto p-3">
-      {!inTable && <>
+  placed.forEach((f) => { if (f.p === -1 || f.p === 71) return; const k = Math.round(f.x) + ',' + Math.round(f.y); const n = groups[k] || 0; groups[k] = n + 1; f.x += n * 5 - 2; f.y -= n * 3; });
+  placed.sort((p1, p2) => p1.y - p2.y); // las de abajo tapan a las de arriba
+  const corner = [{ l: '95.5%', t: '4.5%' }, { l: '95.5%', t: '95.5%' }, { l: '4.5%', t: '95.5%' }, { l: '4.5%', t: '4.5%' }];
+  return <CasinoFrame id="parchis" back={back} fit={inTable}>
+    {!inTable && <div className="max-w-[520px] mx-auto p-3">
         <div className="brut hard bg-card p-4 mb-4 relative overflow-hidden">
           <img src={gart('pa_d5')} alt="" className="absolute -right-2 -top-2 w-20 rotate-12" />
           <Label>MESA DE 4 · ONLINE</Label>
@@ -157,44 +159,48 @@ export function Parchis({ back }: { back: () => void }) {
         </div>
         <div className="mb-3"><BetPicker value={bet} options={[50, 100, 200, 500]} onChange={setBet} /></div>
         <Btn className="w-full !min-h-[56px]" onClick={sit} disabled={w.coins < bet}>Sentarse · {bet}</Btn>
-      </>}
-      {inTable && <ChatBar chat={T.chat} say={T.say} online={T.online} humans={T.humans} />}
-      {inTable && !g && <div className="brut bg-card p-6 text-center font-serif text-ink2">Preparando la mesa…</div>}
+    </div>}
+    {inTable && <div className="flex-1 min-h-0 flex flex-col w-full max-w-[560px] mx-auto px-3 pt-2">
+      <ChatBar chat={T.chat} say={T.say} online={T.online} humans={T.humans} />
+      {!g && <div className="brut bg-card p-6 text-center font-serif text-ink2">Preparando la mesa…</div>}
       {g && <>
-        <div className="brut hard mb-3 p-[3%] rounded-xl" style={{ backgroundImage: `url(${gart('pa_mesa')})`, backgroundSize: 'cover' }}>
-        <div className="relative w-full aspect-square border-2 border-[#131210] bg-[#F4F1EA] shadow-[0_6px_14px_rgba(0,0,0,.45)]">
+        <FitBox w={400} h={400} max={1.6}>
+        <div className="absolute inset-0 rounded-xl shadow-[0_8px_20px_rgba(0,0,0,.45)]" style={{ backgroundImage: `url(${gart('pa_mesa')})`, backgroundSize: 'cover' }} />
+        <div className="absolute left-[10px] top-[10px] w-[380px] h-[380px] border-2 border-[#131210] bg-[#F4F1EA]">
           <svg viewBox="0 0 380 380" className="absolute inset-0 w-full h-full">
             {[[0, 11, 0], [11, 11, 1], [11, 0, 2], [0, 0, 3]].map(([r, c, a]) => <rect key={a} x={c * 20} y={r * 20} width={160} height={160} fill={COLORS[a]} stroke="#131210" strokeWidth="2" />)}
-            {[[0, 11], [11, 11], [11, 0], [0, 0]].map(([r, c], k) => <rect key={k} x={c * 20 + 30} y={r * 20 + 30} width={100} height={100} fill="#F4F1EA" stroke="#131210" strokeWidth="2" />)}
+            {[[0, 11], [11, 11], [11, 0], [0, 0]].map(([r, c], k) => <rect key={k} x={c * 20 + 30} y={r * 20 + 30} width={100} height={100} rx={8} fill="#F4F1EA" stroke="#131210" strokeWidth="2" />)}
+            {BASE_O.map(([ox, oy], a) => [0, 1, 2, 3].map((i) => <ellipse key={a + 'b' + i} cx={ox + 55 + (i & 1) * 50} cy={oy + 80 + (i >> 1) * 50} rx={13} ry={5} fill={COLORS[a]} opacity=".35" />))}
             {PATH.map(([r, c], i) => <rect key={i} x={c * 20} y={r * 20} width={20} height={20} fill={[0, 1, 2, 3].find((a) => S(a) === i) !== undefined ? COLORS[[0, 1, 2, 3].find((a) => S(a) === i)!] : '#FFFFFF'} stroke="#131210" strokeWidth=".8" />)}
             {[...SAFE].map((i) => { const { x, y } = cellXY(PATH[i]); return <circle key={i} cx={x} cy={y} r="4" fill="none" stroke="#131210" strokeWidth="1.2" />; })}
             {HOME.map((cells, a) => cells.map(([r, c], k) => <rect key={a + '-' + k} x={c * 20} y={r * 20} width={20} height={20} fill={COLORS[a]} fillOpacity=".55" stroke="#131210" strokeWidth=".8" />))}
             <path d="M160 160 L220 160 L190 190 Z" fill={COLORS[0]} stroke="#131210" /><path d="M220 160 L220 220 L190 190 Z" fill={COLORS[1]} stroke="#131210" /><path d="M220 220 L160 220 L190 190 Z" fill={COLORS[2]} stroke="#131210" /><path d="M160 220 L160 160 L190 190 Z" fill={COLORS[3]} stroke="#131210" />
           </svg>
-          {placed.map((f) => { const can = f.a === ME && myMoves.some((m) => m.i === f.i); const size = f.p === -1 ? 9 : 6.2;
-            return <motion.button key={f.a + '-' + f.i} layout animate={{ left: `${(f.x / 380) * 100}%`, top: `${(f.y / 380) * 100}%` }} transition={{ type: 'spring', stiffness: 260, damping: 24 }}
+          {placed.map((f) => { const can = f.a === ME && myMoves.some((m) => m.i === f.i); const big = f.p === -1; const W = big ? 30 : 21, H = big ? 46 : 33;
+            return <motion.button key={f.a + '-' + f.i} animate={{ left: f.x - W / 2, top: f.y - H }} transition={{ type: 'spring', stiffness: 260, damping: 24 }}
               onClick={() => can && T.act({ k: 'move', i: f.i })} disabled={!can} aria-label={`Ficha ${f.i + 1} de ${nameOf(f.a)}`}
-              className={cx('absolute -translate-x-1/2 -translate-y-[78%]', can && 'z-20 animate-pulse')}
-              style={{ width: `${size * 1.15}%`, height: `${size * 1.9}%` }}>
-              {pawns[f.a] ? <img src={pawns[f.a]} alt="" className={cx('absolute inset-0 w-full h-full object-contain drop-shadow-[0_3px_2px_rgba(0,0,0,.45)]', can && 'drop-shadow-[0_0_6px_#F5C542]')} draggable={false} /> : null}
-              <span className="absolute left-1/2 -translate-x-1/2 top-[2%] w-[62%] aspect-square rounded-full overflow-hidden border-2 border-white shadow" style={{ background: COLORS[f.a] }}><Avatar dna={dnaOf(f.a)} size={40} className="!w-full !h-full" /></span>
+              className={cx('absolute', can ? 'z-20 animate-pulse' : 'z-10')} style={{ width: W, height: H }}>
+              {pawns[f.a] ? <img src={pawns[f.a]} alt="" className={cx('absolute inset-0 w-full h-full object-contain drop-shadow-[0_2px_1px_rgba(0,0,0,.45)]', can && 'drop-shadow-[0_0_6px_#F5C542]')} draggable={false} /> : null}
+              <span className="absolute left-1/2 -translate-x-1/2 top-[2%] w-[62%] aspect-square rounded-full overflow-hidden border-[1.5px] border-white shadow" style={{ background: COLORS[f.a] }}><Avatar dna={dnaOf(f.a)} size={40} className="!w-full !h-full" /></span>
             </motion.button>; })}
-          {g.seats.map((seat, a) => <div key={a} className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none" style={{ left: `calc(${corner[a].l} + 7%)`, top: `calc(${corner[a].t} + 7%)` }}>
+          {g.seats.map((seat, a) => <div key={a} title={seat.nick} className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none z-30" style={{ left: corner[a].l, top: corner[a].t }}>
             <Bubble m={bubbles[seat.uid]} className="-top-9" />
-            <div className={cx('rounded-full p-0.5', g.turn === a && g.phase !== 'over' ? 'bg-[#F5C542] shadow-[0_0_14px_#F5C542]' : 'bg-white/80')}><Avatar dna={seat.dna} size={30} className="rounded-full" /></div>
-            <span className="mono text-[8px] bg-black/70 text-white px-1 rounded mt-0.5 max-w-[70px] truncate">{a === ME ? 'TÚ' : seat.nick}{seat.bot ? ' · IA' : ''}</span>
+            <div className={cx('rounded-full p-[2px]', g.turn === a && g.phase !== 'over' ? 'bg-[#F5C542] shadow-[0_0_12px_#F5C542]' : 'bg-white/85')}><Avatar dna={seat.dna} size={24} className="rounded-full" /></div>
+            {(a === ME || seat.bot) && <span className="absolute -bottom-2 mono text-[7px] bg-black/75 text-white px-1 rounded">{a === ME ? 'TÚ' : 'IA'}</span>}
           </div>)}
         </div>
+        </FitBox>
+        <div className="shrink-0 pt-2 pb-3">
+          <div className="flex items-center gap-3 mb-2">
+            <div className="rounded-full border-[3px] overflow-hidden shrink-0" style={{ borderColor: COLORS[g.turn] }}><Avatar dna={dnaOf(g.turn)} size={38} /></div>
+            <div className="flex-1 min-w-0"><div className="mono text-[10px] text-ink2">{g.phase === 'over' ? 'FIN' : 'TURNO'}</div><div className="font-display font-black uppercase leading-none truncate">{g.phase === 'over' ? (g.winner === ME ? `¡Ganas ${fmt(bet * 3.6)}!` : `Gana ${nameOf(g.winner!)}`) : g.turn === ME ? (g.phase === 'choose' ? 'Elige ficha' : 'Tu turno') : nameOf(g.turn)}</div>
+              <div className="font-serif text-[12px] text-ink2 truncate">{g.log[g.log.length - 1] || ''}</div></div>
+            <motion.div key={String(g.die) + g.turn + (rolling ? 'r' : '')} animate={rolling ? { rotate: [0, 90, 180, 270, 360] } : { rotate: 0 }} transition={{ duration: 0.5 }} className="w-14 h-14 shrink-0 flex items-center justify-center drop-shadow-[0_4px_3px_rgba(0,0,0,.4)]">{(() => { const f = rolling ? 1 + Math.floor(Math.random() * 6) : g.die ? Math.min(6, g.die) : 5; return <img src={gart('pa_d' + f)} alt={rolling ? 'dado rodando' : `dado ${g.die}`} className="w-full h-full object-contain" draggable={false} />; })()}</motion.div>
+          </div>
+          {g.phase === 'over' ? <Btn className="w-full !min-h-[52px]" onClick={again}>Otra partida · {bet}</Btn>
+            : <Btn className="w-full !min-h-[52px]" onClick={() => T.act({ k: 'roll' })} disabled={g.turn !== ME || g.phase !== 'roll' || rolling}>{g.turn === ME && g.phase === 'choose' ? 'Toca una ficha brillante' : g.turn === ME ? 'Tirar el dado' : `Turno de ${nameOf(g.turn)}`}</Btn>}
         </div>
-        <div className="flex items-center gap-3 mb-2">
-          <div className="rounded-full border-[4px] overflow-hidden" style={{ borderColor: COLORS[g.turn] }}><Avatar dna={dnaOf(g.turn)} size={44} /></div>
-          <div className="flex-1"><div className="mono text-[10px] text-ink2">{g.phase === 'over' ? 'FIN' : 'TURNO'}</div><div className="font-display font-black uppercase leading-none">{g.phase === 'over' ? (g.winner === ME ? `¡Ganas ${fmt(bet * 3.6)}!` : `Gana ${nameOf(g.winner!)}`) : g.turn === ME ? (g.phase === 'choose' ? 'Elige ficha' : 'Tu turno') : nameOf(g.turn)}</div></div>
-          <motion.div key={String(g.die) + g.turn + (rolling ? 'r' : '')} animate={rolling ? { rotate: [0, 90, 180, 270, 360] } : { rotate: 0 }} transition={{ duration: 0.5 }} className="w-16 h-16 flex items-center justify-center drop-shadow-[0_4px_3px_rgba(0,0,0,.4)]">{(() => { const f = rolling ? 1 + Math.floor(Math.random() * 6) : g.die ? Math.min(6, g.die) : 5; return f ? <img src={gart('pa_d' + f)} alt={rolling ? 'dado rodando' : `dado ${g.die}`} className="w-full h-full object-contain" draggable={false} /> : <div className="w-14 h-14 brut bg-[#F4F1EA] rounded-xl" />; })()}</motion.div>
-        </div>
-        <div className="brut bg-card p-2 mb-3 h-[74px] overflow-hidden font-serif text-[13px] text-ink2">{g.log.slice(-3).map((l, i) => <div key={i}>{l}</div>)}</div>
-        {g.phase === 'over' ? <Btn className="w-full" onClick={again}>Otra partida · {bet}</Btn>
-          : <Btn className="w-full !min-h-[56px]" onClick={() => T.act({ k: 'roll' })} disabled={g.turn !== ME || g.phase !== 'roll' || rolling}>{g.turn === ME && g.phase === 'choose' ? 'Toca una ficha brillante' : g.turn === ME ? 'Tirar el dado' : `Turno de ${nameOf(g.turn)}`}</Btn>}
       </>}
-    </div>
+    </div>}
   </CasinoFrame>;
 }

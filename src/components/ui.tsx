@@ -89,7 +89,7 @@ export function Sheet({ open, onClose, title, children, wide }: { open: boolean;
   return <AnimatePresence>
     {open && <motion.div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
-      <motion.div role="dialog" aria-modal="true" aria-label={title} initial={{ y: 40 }} animate={{ y: 0 }} exit={{ y: 40 }} className={cx('relative bg-bg brut hard w-full max-h-[88vh] overflow-y-auto grain', wide ? 'max-w-[560px]' : 'max-w-[460px]')}>
+      <motion.div role="dialog" aria-modal="true" aria-label={title} initial={{ y: 40 }} animate={{ y: 0 }} exit={{ y: 40 }} className={cx('relative bg-bg brut hard w-full max-h-[88dvh] pb-[env(safe-area-inset-bottom)] overflow-y-auto grain', wide ? 'max-w-[560px]' : 'max-w-[460px]')}>
         <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3 bg-bg border-b-2 border-line">
           <div className="font-display font-black uppercase text-lg">{title}</div>
           <button aria-label="Cerrar" onClick={onClose} className="w-10 h-10 brut flex items-center justify-center bg-card"><X size={18} /></button>

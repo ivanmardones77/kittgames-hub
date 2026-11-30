@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useStore, casinoRound, toast } from '../lib/store';
-import { Avatar, Btn, cx } from '../components/ui';
-import { CasinoFrame, BetPicker } from './common';
+import { Avatar, Btn, Sheet, cx } from '../components/ui';
+import { CasinoFrame, BetPicker, FitBox } from './common';
 import { fmt } from '../lib/rng';
 import { Ico } from '../components/Ico';
 import { g } from '../lib/gart';
@@ -51,6 +51,7 @@ export function Slots({ back }: { back: () => void }) {
   const [spinning, setSpinning] = useState<boolean[]>([false, false, false, false, false]);
   const [res, setRes] = useState<ReturnType<typeof evalGrid> | null>(null);
   const [big, setBig] = useState(0);
+  const [pays, setPays] = useState(false);
   const timers = useRef<any[]>([]);
   useEffect(() => () => timers.current.forEach(clearInterval), []);
   const busy = spinning.some(Boolean);
@@ -77,29 +78,48 @@ export function Slots({ back }: { back: () => void }) {
       }, 650 + r * 260);
     }
   };
-  return <CasinoFrame id="slots" back={back}>
-    <div className="max-w-[520px] mx-auto p-3">
-      <div className="brut hard bg-[#131210] p-2 relative">
-        <div className="grid grid-cols-5 gap-1.5 relative">
-          {grid.map((col, r) => <div key={r} className="flex flex-col gap-1.5">{col.map((s, row) => {
-            const hit = res?.wins.some((wn) => LINES[wn.line][r] === row && r < wn.n);
-            return <div key={row} className={cx('aspect-square bg-[radial-gradient(circle_at_50%_35%,#ffffff,#EDE3F7_70%,#CDB8E8)] border-2 border-[#131210] overflow-hidden rounded-lg', spinning[r] && 'blur-[1.5px]', hit && 'outline outline-[3px] outline-[#F5C542] z-10')}><SymIcon s={s} dna={me.dna} /></div>;
-          })}</div>)}
-          {res && <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 500 300" preserveAspectRatio="none">{res.wins.map((wn) => <polyline key={wn.line} points={LINES[wn.line].map((row, r) => `${50 + r * 100},${50 + row * 100}`).join(' ')} fill="none" stroke={LINE_C[wn.line]} strokeWidth="6" strokeLinejoin="round" opacity=".85" />)}</svg>}
+  const win = !!res && res.total > 0;
+  // medidas del mueble (sl_cabinet 640x969): hueco de la pantalla, botón rojo, palanca y panel de premio
+  const SCR = { l: 78, t: 297, w: 443, h: 310 };
+  return <CasinoFrame id="slots" back={back} fit>
+    <div className="flex-1 min-h-0 flex flex-col w-full max-w-[560px] mx-auto px-3 pt-2">
+      <FitBox w={640} h={969} max={1}>
+        {/* rodillos: detrás del mueble, asomando por la pantalla */}
+        <div className="absolute overflow-hidden bg-[radial-gradient(circle_at_50%_40%,#3b1d6e,#140b2b)]" style={{ left: SCR.l, top: SCR.t, width: SCR.w, height: SCR.h }}>
+          <div className="absolute inset-[12px] grid grid-cols-5 gap-[6px]">
+            {grid.map((col, r) => <div key={r} className="grid grid-rows-3 gap-[6px]">{col.map((sy, row) => {
+              const hit = res?.wins.some((wn) => LINES[wn.line][r] === row && r < wn.n);
+              return <div key={row} className={cx('relative bg-[radial-gradient(circle_at_50%_35%,#ffffff,#EDE3F7_70%,#CDB8E8)] overflow-hidden rounded-[10px] border-2 border-[#2a1650]', spinning[r] && 'blur-[2px]', hit && 'outline outline-[4px] outline-[#F5C542] z-10')}><SymIcon s={sy} dna={me.dna} /></div>;
+            })}</div>)}
+            {res && <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 500 300" preserveAspectRatio="none">{res.wins.map((wn) => <polyline key={wn.line} points={LINES[wn.line].map((row, r) => `${50 + r * 100},${50 + row * 100}`).join(' ')} fill="none" stroke={LINE_C[wn.line]} strokeWidth="7" strokeLinejoin="round" opacity=".9" />)}</svg>}
+          </div>
+          {win && <motion.div className="absolute inset-0 pointer-events-none bg-white mix-blend-overlay" initial={{ opacity: 0.6 }} animate={{ opacity: [0.6, 0, 0.35, 0] }} transition={{ duration: 0.9 }} />}
         </div>
+        <img src={g('sl_cabinet')} alt="Máquina tragaperras KITT" className="absolute inset-0 w-full h-full pointer-events-none select-none" draggable={false} />
+        {/* luces del marquesina al ganar */}
+        {win && <motion.div className="absolute pointer-events-none rounded-[40%] mix-blend-screen" style={{ left: 40, top: 0, width: 560, height: 250, background: 'radial-gradient(ellipse at 50% 55%, rgba(255,220,120,.85), rgba(255,170,40,.35) 45%, transparent 70%)' }} animate={{ opacity: [0.2, 1, 0.3, 1, 0.2] }} transition={{ duration: 1.2, repeat: 2 }} />}
+        {/* botón rojo y palanca: también giran */}
+        <button onClick={spin} disabled={busy || w.coins < bet} aria-label="Girar con el botón" className="absolute rounded-full active:scale-90 transition-transform" style={{ left: 259, top: 628, width: 96, height: 54 }} />
+        <motion.button onClick={spin} disabled={busy || w.coins < bet} aria-label="Girar con la palanca" className="absolute" style={{ left: 572, top: 318, width: 68, height: 260, originY: 1 }} animate={busy ? { scaleY: [1, 0.82, 1] } : { scaleY: 1 }} transition={{ duration: 0.5 }} />
+        {/* panel de premio */}
+        <div className="absolute flex items-center justify-center rounded-xl bg-[#140b2b]/85 border-2 border-[#F5C542]/70" style={{ left: 150, top: 716, width: 340, height: 56 }}>
+          <span className={cx('font-display font-black tabular-nums tracking-wider', win ? 'text-[#F5C542] text-[40px]' : 'text-[#C9A7E8] text-[24px]')}>{res ? (win ? '+' + fmt(res.total) : 'SIN PREMIO') : busy ? 'GIRANDO…' : '10 LÍNEAS'}</span>
+        </div>
+        {win && <div className="absolute pointer-events-none" style={{ left: 150, top: 780, width: 340, height: 100 }}>{Array.from({ length: 8 }, (_, i) => <motion.div key={i + '-' + res!.total} className="absolute w-9 h-9" style={{ left: 20 + i * 38 }} initial={{ y: -20, opacity: 0 }} animate={{ y: [-20, 40, 30], opacity: [0, 1, 1] }} transition={{ delay: i * 0.06, duration: 0.6 }}><Ico name="coin" size={36} /></motion.div>)}</div>}
+      </FitBox>
+      <div className="shrink-0 pt-2 pb-3">
+        <div className="flex items-center gap-2 mb-2">
+          <div className="flex-1 min-w-0 overflow-x-auto no-scrollbar"><BetPicker value={bet} options={[10, 20, 50, 100, 200]} onChange={setBet} disabled={busy} /></div>
+          <button onClick={() => setPays(true)} className="brut bg-card h-10 px-3 mono text-[11px] shrink-0" aria-label="Tabla de premios">PREMIOS</button>
+        </div>
+        <Btn onClick={spin} disabled={busy || w.coins < bet} className="w-full !min-h-[54px] !text-[16px]">{busy ? 'Girando…' : `Girar · ${bet}`}</Btn>
       </div>
-      <div className="brut bg-card my-3 p-3 flex items-center justify-between min-h-[64px]">
-        <div><div className="mono text-[10px] text-ink2">{res ? (res.total ? `${res.wins.length} LÍNEA${res.wins.length > 1 ? 'S' : ''} PREMIADA${res.wins.length > 1 ? 'S' : ''}` : 'SIN PREMIO') : busy ? 'GIRANDO…' : '10 LÍNEAS'}</div>
-          <div className="font-display font-black text-[28px] leading-none tabular-nums">{res ? (res.total ? '+' + fmt(res.total) : '0') : '—'}</div></div>
-        <Avatar dna={me.dna} crop="full" pose={res && res.total > bet ? 'win' : 'idle'} size={46} frame={false} />
-      </div>
-      <div className="flex items-center justify-between gap-2 mb-3 overflow-x-auto no-scrollbar"><BetPicker value={bet} options={[10, 20, 50, 100, 200]} onChange={setBet} disabled={busy} /></div>
-      <Btn onClick={spin} disabled={busy || w.coins < bet} className="w-full !min-h-[56px] !text-[16px]">{busy ? 'Girando…' : `Girar · ${bet}`}</Btn>
-      <details className="mt-4 brut bg-card p-3"><summary className="mono text-[11px] cursor-pointer">Tabla de premios (× apuesta por línea)</summary>
-        <div className="grid grid-cols-2 gap-2 mt-3">{(Object.keys(PAY) as Sym[]).map((s) => <div key={s} className="flex items-center gap-2"><div className="w-9 h-9 bg-[#F4F1EA] border-2 border-[#131210]"><SymIcon s={s} dna={me.dna} /></div><span className="mono text-[10px]">3: {PAY[s][0]} · 4: {PAY[s][1]} · 5: {s === 'wild' ? 'BOTE' : PAY[s][2]}</span></div>)}</div>
-        <p className="font-serif text-[13px] text-ink2 mt-2">Tu cara es el comodín: sustituye a cualquier símbolo. Cinco caras en línea ganan el bote.</p>
-      </details>
     </div>
+    <Sheet open={pays} onClose={() => setPays(false)} title="Tabla de premios">
+      <p className="mono text-[10px] text-ink2 mb-3">× APUESTA POR LÍNEA · 10 LÍNEAS</p>
+      <div className="grid grid-cols-2 gap-2">{(Object.keys(PAY) as Sym[]).map((sy) => <div key={sy} className="flex items-center gap-2"><div className="w-10 h-10 bg-[#F4F1EA] border-2 border-[#131210] rounded-lg overflow-hidden"><SymIcon s={sy} dna={me.dna} /></div><span className="mono text-[10px]">3: {PAY[sy][0]} · 4: {PAY[sy][1]} · 5: {sy === 'wild' ? 'BOTE' : PAY[sy][2]}</span></div>)}</div>
+      <p className="font-serif text-[13px] text-ink2 mt-3">Tu cara es el comodín: sustituye a cualquier símbolo. Cinco caras en línea ganan el bote. También puedes girar con el botón rojo o la palanca de la máquina.</p>
+    </Sheet>
     <AnimatePresence>{big > 0 && <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[70] bg-black/75 flex flex-col items-center justify-center gap-3" onClick={() => setBig(0)}>
       <motion.img src={g('ui_confeti')} alt="" initial={{ scale: 0.3, opacity: 0 }} animate={{ scale: 1.6, opacity: 1 }} transition={{ duration: 0.6 }} className="absolute w-[420px] pointer-events-none" />
       <motion.div initial={{ scale: 0.5, rotate: -8 }} animate={{ scale: 1, rotate: 0 }} className="flex flex-col items-center relative"><Avatar dna={me.dna} crop="full" pose="win" size={130} frame={false} className="bob" />
