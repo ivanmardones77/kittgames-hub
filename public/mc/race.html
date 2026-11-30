@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="es">
-<head><script>(function(){var m=/seed=(\d+)/.exec(location.hash);if(m){var s=+m[1];window.__SEED=s;window.__R=(function(s){return function(){s|=0;s=s+0x6D2B79F5|0;var t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};})(s);}var n=0;['pointerdown','keydown','touchstart'].forEach(function(t){addEventListener(t,function(){n++;try{parent.postMessage({type:'kgh:inputs',n:n},'*');}catch(e){}},true);});try{parent.postMessage({type:'kgh:mc-hello'},'*');}catch(e){}})();</script>
+<head><script>(function(){var m=/seed=(\d+)/.exec(location.hash);if(m){var s=+m[1];window.__SEED=s;window.__R=(function(s){return function(){s|=0;s=s+0x6D2B79F5|0;var t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};})(s);}var n=0;['pointerdown','keydown','touchstart'].forEach(function(t){addEventListener(t,function(){n++;try{parent.postMessage({type:'kgh:inputs',n:n},'*');}catch(e){}},true);});addEventListener('message',function(e){var m=e.data;if(m&&m.type==='kgh:key'&&(m.kind==='keydown'||m.kind==='keyup')){try{dispatchEvent(new KeyboardEvent(m.kind,{code:String(m.code),key:String(m.key||''),bubbles:true}));}catch(er){}}});try{parent.postMessage({type:'kgh:mc-hello'},'*');}catch(e){}})();</script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>MundiCash · Neon Speed</title>
@@ -1303,7 +1303,7 @@ function updateWeather(dt, ws, frac, playing, tunnel) {
 const LANES = [-6, -2, 2, 6], X_LIMIT = 7.25, P_HW = 0.95, P_HL = 2.15, SPAWN_Z = -300;
 let state = 'intro', simTime = 0, crashT = 0, shake = 0, endReason = '', endShownAt = 0;
 const bend = { x: 0, y: 0, tx: 0, ty: 0, dist: 300 };
-const input = { left: false, right: false };
+const input = { left: false, right: false, down: false };
 let drag = null, targetX = null;
 const player = {};
 let run = {};
@@ -1927,13 +1927,16 @@ function gearInfo(sf) {
   let i = 0; while (i < 4 && sf > g[i + 1]) i++;
   return { gear: i + 1, t: clamp((sf - g[i]) / (Math.min(g[i + 1], 1.05) - g[i]), 0, 1.15) };
 }
+window.__kghDbg = () => ({ x: player.x, speed: player.speed, state }); // para las pruebas del hub
 function updatePlayer(dt) {
   const diff = difficulty();
   const steerIn = targetX != null ? clamp((targetX - player.x) * 0.6, -1, 1) : (input.right ? 1 : 0) - (input.left ? 1 : 0);
   if (player.turbo > 0) { player.turbo -= dt; if (player.turbo <= 0) AudioSys.sfx('blowoff'); }
   player.nitroOn = player.turbo > 0;
   const top = P.maxSpeed * (1 + 0.32 * diff) * (player.nitroOn ? P.nitroBoost : 1);
-  if (player.speed < top) {
+  player.brake = input.down && !player.nitroOn;
+  if (player.brake) player.speed = Math.max(top * 0.45, player.speed - P.accel * 2.2 * dt); // frenar con ↓ / S
+  else if (player.speed < top) {
     const a = player.nitroOn ? P.accel * 2.6 : P.accel * (1.2 - 0.7 * player.speed / top);
     player.speed = Math.min(top, player.speed + a * dt);
   } else player.speed = damp(player.speed, top, 1.4, dt);
@@ -2172,14 +2175,14 @@ addEventListener('pointermove', e => {
 });
 const endDrag = e => { if (drag && e.pointerId === drag.id) { drag = null; targetX = null; } };
 addEventListener('pointerup', endDrag); addEventListener('pointercancel', endDrag);
-const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right' };
+const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowDown: 'down', KeyS: 'down' };
 addEventListener('keydown', e => {
   AudioSys.init();
   if (state === 'intro') startGame();
   const k = KEYMAP[e.code]; if (k) { input[k] = true; e.preventDefault(); }
 });
 addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) input[k] = false; });
-addEventListener('blur', () => { input.left = input.right = false; drag = null; targetX = null; });
+addEventListener('blur', () => { input.left = input.right = input.down = false; drag = null; targetX = null; });
 $('cta').addEventListener('click', () => { AudioSys.init(); cta(); });
 $('replay').addEventListener('click', () => { AudioSys.init(); restart(); });
 addEventListener('contextmenu', e => e.preventDefault());
