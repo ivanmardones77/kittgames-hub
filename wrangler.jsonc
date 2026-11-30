@@ -1,9 +1,14 @@
-// Cloudflare Worker: sirve el hub compilado (npm run build -> dist) como archivos estáticos.
-// Más adelante se añadirán aquí el código del servidor (main), los Durable Objects de las mesas y la base de datos D1.
+// Cloudflare Worker de KITTGAMES HUB: sirve el hub compilado (npm run build -> dist) y las mesas online.
 {
   "name": "kittgames-hub",
+  "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "assets": {
-    "directory": "./dist"
-  }
+    "directory": "./dist",
+    "binding": "ASSETS"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "MESA", "class_name": "Mesa" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Mesa"] }]
 }
