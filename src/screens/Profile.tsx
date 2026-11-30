@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Pencil, Settings, Swords, Trophy, Gamepad2, Dices, History } from 'lucide-react';
-import { useStore, playerById, gameRank, leagueBoard, setNick, setTitle } from '../lib/store';
+import { Pencil, Settings, Swords, Trophy, Gamepad2, Dices, History, UserPlus, Users } from 'lucide-react';
+import { useStore, playerById, gameRank, leagueBoard, setNick, setTitle, isFriend, addFriend, headToHead } from '../lib/store';
 import { levelFromXp, divisionOf } from '../lib/economy';
 import { GAME, PLAYABLES } from '../lib/games';
 import { ITEMS, ITEM, BG } from '../lib/avatar/catalog';
@@ -15,6 +15,7 @@ export function Profile({ go, uid }: { go: (n: Nav) => void; uid?: string }) {
   const p = useStore((s) => (uid ? playerById(uid, s) : s.me), [uid]) || meP;
   const lb = useStore((s) => leagueBoard(s)); const clubs = useStore((s) => s.others);
   const isMe = p.uid === meP.uid;
+  const friend = useStore((s) => isFriend(p.uid, s), [p.uid]); const h2h = useStore((s) => headToHead(p.uid, s), [p.uid]);
   const lv = levelFromXp(p.xp || 0);
   const lp = lb.find((r) => r.p.uid === p.uid)?.lp || 0; const div = divisionOf(lp);
   const [edit, setEdit] = useState(false); const [nick, setN] = useState(p.nick);
@@ -40,7 +41,11 @@ export function Profile({ go, uid }: { go: (n: Nav) => void; uid?: string }) {
       <Btn onClick={() => go({ s: 'editor' })}><Pencil size={15} />Avatar</Btn>
       <Btn kind="ghost" onClick={() => { setN(p.nick); setEdit(true); }}>Nombre</Btn>
       <Btn kind="ghost" onClick={() => go({ s: 'ajustes' })}><Settings size={15} />Ajustes</Btn>
-    </div> : <div className="flex gap-2 mb-5"><Btn className="flex-1" onClick={() => setPickGame(true)}><Swords size={16} />Retar a {p.nick}</Btn></div>}
+    </div> : <div className="mb-5">
+      <div className="flex gap-2"><Btn className="flex-1" onClick={() => setPickGame(true)}><Swords size={16} />Retar a {p.nick}</Btn>
+        {friend ? <Btn kind="ghost" onClick={() => go({ s: 'amigos' })}><Users size={16} />Amigos</Btn> : <Btn kind="ghost" onClick={() => addFriend(p.uid)}><UserPlus size={16} />Añadir amigo</Btn>}</div>
+      {h2h.total > 0 && <div className="brut bg-card mt-2 px-3 py-2 flex items-center justify-between"><span className="mono text-[11px] text-ink2">TÚ CONTRA {p.nick.toUpperCase()}</span><span className="font-display font-black text-[20px] tabular-nums">{h2h.w} - {h2h.l}{h2h.t ? <span className="mono text-[11px] text-ink2 ml-1">({h2h.t} emp.)</span> : null}</span></div>}
+    </div>}
 
     <div className="grid grid-cols-4 gap-2 mb-6 text-center">
       {[[<Gamepad2 size={16} key="g" />, 'Partidas', p.stats.plays], [<Swords size={16} key="s" />, 'Retos', `${p.stats.chalWon}-${p.stats.chalLost}`], [<Trophy size={16} key="t" />, 'Trofeos', p.stats.trophies], [<Dices size={16} key="d" />, 'Casino', p.stats.casinoWon]].map(([ic, l, v], i) => (

@@ -16,7 +16,7 @@ import CRATE from '../assets/art/prop_crate.webp';
 import DRONE from '../assets/art/prop_drone.webp';
 import { pick, g as gart } from '../lib/gart';
 import COIN_I from '../assets/art/i_coin.webp';
-import { useStore, recordRun, PlayCtx, RunResult, sendChallenge, allPlayers, getState, enterTournament } from '../lib/store';
+import { useStore, recordRun, PlayCtx, RunResult, sendChallenge, allPlayers, getState, enterTournament, friendIds } from '../lib/store';
 import { buildSpritePack, SpritePack } from '../lib/avatar/sprites';
 import { GAME, RunReport, AVATAR_MODE_LABEL } from '../lib/games';
 import { Avatar, Btn, Label, Sheet, BotTag, cx } from '../components/ui';
@@ -61,13 +61,14 @@ export const withBridge = (html: string) => html.replace('/*KGH_BRIDGE*/', bridg
 export function RivalPicker({ open, onClose, onPick, game }: { open: boolean; onClose: () => void; onPick: (uid: string) => void; game?: string }) {
   const ps = useStore((s) => allPlayers(s)); const me = useStore((s) => s.me); const online = useStore((s) => s.online);
   const [q, setQ] = useState('');
-  const list = ps.filter((p) => p.uid !== me?.uid && (!q || p.nick.toLowerCase().includes(q.toLowerCase()))).sort((a, b) => Number(!!a.bot) - Number(!!b.bot));
+  const fr = useStore((s) => friendIds(s));
+  const list = ps.filter((p) => p.uid !== me?.uid && (!q || p.nick.toLowerCase().includes(q.toLowerCase()))).sort((a, b) => Number(fr.includes(b.uid)) - Number(fr.includes(a.uid)) || Number(!!a.bot) - Number(!!b.bot));
   return <Sheet open={open} onClose={onClose} title="¿A quién retas?">
     <label className="flex items-center gap-2 brut bg-bg2 px-3 h-11 mb-3"><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Busca por nombre" className="bg-transparent flex-1 outline-none font-serif" aria-label="Buscar jugador" /></label>
     <div className="flex flex-col gap-2">{list.slice(0, 40).map((p) => (
       <button key={p.uid} onClick={() => onPick(p.uid)} className="brut bg-card p-2 flex items-center gap-3 text-left lift">
         <Avatar dna={p.dna} size={40} />
-        <div className="flex-1 min-w-0"><div className="font-display font-black truncate">{p.nick}{p.bot && <BotTag />}{online.some((o) => o.uid === p.uid) && <span className="ml-2 mono text-[9px] text-[#22C55E]">● EN LÍNEA</span>}</div>
+        <div className="flex-1 min-w-0"><div className="font-display font-black truncate">{p.nick}{p.bot && <BotTag />}{fr.includes(p.uid) && <span className="ml-2 mono text-[9px] px-1 bg-lila text-[#131210]">AMIGO</span>}{online.some((o) => o.uid === p.uid) && <span className="ml-2 mono text-[9px] text-[#22C55E]">● EN LÍNEA</span>}</div>
           <div className="mono text-[10px] text-ink2">Nivel {p.level}{game && p.best[game] ? ` · mejor ${fmt(p.best[game].s)}` : ''}</div></div>
         <Swords size={18} />
       </button>))}</div>
