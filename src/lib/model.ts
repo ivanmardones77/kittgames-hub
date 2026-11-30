@@ -15,6 +15,7 @@ export interface PublicProfile {
   chat: ChatMsg[];
   stats: { plays: number; chalWon: number; chalLost: number; casinoWon: number; trophies: number };
   showcase: string[]; stickers: string[];
+  friends?: string[]; // uids de sus amigos (la amistad cuenta si cualquiera de los dos tiene al otro)
   updatedAt: number; bot?: boolean; skill?: number;
 }
 export interface MissionState { id: string; prog: number; claimed: boolean }

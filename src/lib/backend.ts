@@ -1,12 +1,13 @@
 import { PublicProfile, Wallet } from './model';
 import { sanitizeDNA } from './avatar/dna';
 import { uid as mkUid } from './rng';
+import { serverBase } from './server';
 
 // Adaptador de servidor. Hoy: «cloud» = base de datos compartida del artefacto de claude.ai (comunidad real del equipo)
 // y «local» = este navegador. Mañana: el mismo contrato sobre Nakama (cuentas, rankings, torneos, monedero, chat).
 export interface RoomApi { presence(p: Record<string, unknown>): void; onPeers(cb: (peers: any[]) => void): void; emit(topic: string, data: unknown): void; on(topic: string, cb: (data: any, from?: any) => void): void; join?(name: string): Promise<any> | any; leave?(): void }
 export interface Backend {
-  mode: 'local' | 'cloud';
+  mode: 'local' | 'cloud' | 'cf';
   uid: string;
   canWrite: boolean;
   loadPub(): Promise<PublicProfile | null>;
@@ -17,6 +18,7 @@ export interface Backend {
   room: RoomApi | null;
   sample: any | null;
   reset(): Promise<void>;
+  lookupCode?(code: string): Promise<PublicProfile | null>;
 }
 
 const str = (v: unknown, max: number, d = '') => (typeof v === 'string' ? v.replace(/[<>]/g, '').slice(0, max) : d);
@@ -49,6 +51,7 @@ export function sanitizeProfile(x: any, id?: string): PublicProfile | null {
     chat: arr(o.chat).slice(-20).map((m: any) => ({ id: str(m?.id, 60), club: str(m?.club, 40), uid, t: (['emote', 'frase', 'sticker'].includes(m?.t) ? m.t : 'frase') as any, v: str(m?.v, 60), at: num(m?.at) })).filter((m) => m.id),
     stats: { plays: num(st.plays), chalWon: num(st.chalWon), chalLost: num(st.chalLost), casinoWon: num(st.casinoWon), trophies: num(st.trophies) },
     showcase: arr(o.showcase).slice(0, 6).map((s) => str(s, 30)), stickers: arr(o.stickers).slice(0, 40).map((s) => str(s, 30)),
+    friends: arr(o.friends).slice(0, 150).map((s) => str(s, 80)).filter(Boolean),
     updatedAt: num(o.updatedAt),
   };
 }
@@ -111,7 +114,51 @@ async function cloudBackend(): Promise<Backend | null> {
   return b;
 }
 
+
+// Cloudflare: el perfil público se guarda en el Durable Object «Social» (comunidad real fuera de claude.ai).
+// El monedero sigue en este navegador. Cada jugador tiene una clave secreta local: solo quien la tiene puede
+// cambiar su perfil en el servidor.
+async function cfBackend(base: string): Promise<Backend | null> {
+  try { const r = await fetch(base + '/api/ping', { signal: AbortSignal.timeout(5000) }); if (!r.ok) return null; } catch { return null; }
+  const loc = localBackend();
+  let key = ''; try { key = localStorage.getItem('kgh.key') || ''; if (!key) { key = mkUid('k_') + mkUid('') + mkUid(''); localStorage.setItem('kgh.key', key); } } catch { key = mkUid('k_'); }
+  const post = serialWriter(async (p) => {
+    const r = await fetch(base + '/api/social/me', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ uid: loc.uid, key, p }) });
+    if (!r.ok) throw new Error('perfil no guardado: ' + r.status);
+  });
+  const b: Backend = {
+    ...loc, mode: 'cf',
+    savePub: async (p) => { await loc.savePub(p); post(JSON.parse(JSON.stringify(p))); },
+    subscribePlayers: (cb, onErr) => {
+      const map = new Map<string, PublicProfile>(); let since = 0; let stop = false; let t: any = null;
+      const tick = async () => {
+        if (stop) return;
+        if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+          try {
+            const r = await fetch(`${base}/api/social/players?since=${since}`); const j = await r.json();
+            if (typeof j.now === 'number') since = j.now - 5000;
+            for (const x of arr(j.players)) { const p = sanitizeProfile(x); if (p) map.set(p.uid, p); }
+            cb([...map.values()]);
+          } catch (e: any) { onErr?.('sin conexión con la comunidad'); }
+        }
+        t = setTimeout(tick, 20000);
+      };
+      tick();
+      const vis = () => { if (document.visibilityState === 'visible') { clearTimeout(t); tick(); } };
+      document.addEventListener('visibilitychange', vis);
+      return () => { stop = true; clearTimeout(t); document.removeEventListener('visibilitychange', vis); };
+    },
+    lookupCode: async (code) => {
+      try { const r = await fetch(`${base}/api/social/code/${encodeURIComponent(code)}`); if (!r.ok) return null; const j = await r.json(); return sanitizeProfile(j.player); } catch { return null; }
+    },
+  };
+  return b;
+}
+
 export async function connectBackend(): Promise<Backend> {
+  // Fuera de claude.ai (Worker de Cloudflare o GitHub Pages) no hay base de datos del artefacto: directo al servidor.
+  const base = serverBase();
+  if (base) { const c = await cfBackend(base).catch(() => null); if (c) return c; return localBackend(); }
   try {
     const timeout = new Promise<null>((r) => setTimeout(() => r(null), 11000));
     const c = await Promise.race([cloudBackend(), timeout]);

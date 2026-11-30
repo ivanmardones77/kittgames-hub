@@ -8,6 +8,7 @@ import { levelFromXp, playReward, leaguePoints, dailyMissions, STREAK, Reward, p
 import { GAME, verifyRun, RunReport } from './games';
 import { activeTournaments, pastTournaments, Tournament } from './tournaments';
 import { dayKey, weekKey, uid as mkUid, hashStr } from './rng';
+import { friendCode, parseCode } from './friends';
 
 export type Toast = { id: string; text: string; kind?: 'ok' | 'warn' | 'reward' };
 export interface Popup { kind: 'levelup' | 'streak' | 'reward' | 'info' | 'challenge'; title: string; body?: string; reward?: Reward; level?: number; chal?: Challenge }
@@ -85,7 +86,14 @@ export async function boot() {
   const wallet = fixWallet(priv);
   setState({ backend: b, me: pub, wallet, ready: true });
   applyTheme(wallet.settings.theme);
-  b.subscribePlayers((ps) => { setState({ others: ps.filter((p) => p.uid !== b.uid), syncError: null }); settleChallenges(); }, (msg) => setState({ syncError: msg }));
+  b.subscribePlayers((ps) => {
+    // los perfiles buscados por código que aún no han llegado en la lista se conservan
+    const got = ps.filter((p) => p.uid !== b.uid); const ids = new Set(got.map((p) => p.uid));
+    setState({ others: [...got, ...state.others.filter((o) => !ids.has(o.uid) && (state.me?.friends || []).includes(o.uid))], syncError: null });
+    settleChallenges(); syncFriends();
+  }, (msg) => setState({ syncError: msg }));
+  // en Cloudflare no hay presencia en vivo: el perfil se «toca» cada 2 minutos para salir como activo
+  if (b.mode === 'cf') setInterval(() => { if (state.me && document.visibilityState === 'visible') persist(true, false); }, 120000);
   if (b.room) {
     try {
       b.room.onPeers((peers: any[]) => setState({ online: peers.filter((p) => p && p.uid).map((p) => ({ uid: String(p.uid).slice(0, 80), nick: String(p.nick || '').slice(0, 18), screen: String(p.screen || '').slice(0, 20) })) }));
@@ -388,4 +396,75 @@ export function casinoPayout(game: string, amount: number) {
   w.coins += amount; me.stats.casinoWon++; addXp(me, w, 10);
   w.history = [{ at: Date.now(), game, s: amount, ok: true, ctx: 'premio' }, ...w.history].slice(0, 40);
   commit(me, w);
+}
+
+// ---------- amigos y rivales ----------
+// La amistad se hace con el código del otro (sale de su uid). Cuenta si cualquiera de los dos tiene al otro en su
+// lista; cuando alguien te añade, se te añade a ti también y te llega un aviso.
+export const myCode = (s = state) => (s.me ? friendCode(s.me.uid) : '');
+const hidden = (): string[] => { try { return JSON.parse(localStorage.getItem('kgh.fhide') || '[]'); } catch { return []; } };
+export function friendIds(s = state): string[] {
+  if (!s.me) return [];
+  const set = new Set(s.me.friends || []);
+  for (const p of s.others) if (p.friends?.includes(s.me.uid)) set.add(p.uid);
+  set.delete(s.me.uid);
+  const h = hidden(); return [...set].filter((id) => !h.includes(id));
+}
+export function friendsOf(s = state): PublicProfile[] { return friendIds(s).map((id) => playerById(id, s)).filter(Boolean) as PublicProfile[]; }
+export const isFriend = (uid: string, s = state) => friendIds(s).includes(uid);
+export function isActive(p: PublicProfile, s = state) {
+  if (s.online.some((o) => o.uid === p.uid)) return true;
+  if (p.bot) return hashStr(p.uid + Math.floor(s.now / 900000)) % 3 === 0;
+  return s.now - (p.updatedAt || 0) < 5 * 60000;
+}
+export interface H2H { w: number; l: number; t: number; pending: number; toplay: number; total: number; views: ChalView[] }
+export function headToHead(uid: string, s = state): H2H {
+  const views = challengeViews(s).filter((v) => v.rival?.uid === uid);
+  const n = (st: ChalView['status']) => views.filter((v) => v.status === st).length;
+  return { w: n('win'), l: n('lose'), t: n('tie'), pending: n('pending'), toplay: n('toplay'), total: views.length, views };
+}
+export type FindResult = { ok: true; p: PublicProfile } | { ok: false; why: 'invalido' | 'yo' | 'no-existe' };
+export async function findByCode(input: string): Promise<FindResult> {
+  const code = parseCode(input); if (!code) return { ok: false, why: 'invalido' };
+  if (state.me && friendCode(state.me.uid) === code) return { ok: false, why: 'yo' };
+  const local = allPlayers().find((p) => friendCode(p.uid) === code);
+  if (local) return { ok: true, p: local };
+  const r = await state.backend?.lookupCode?.(code).catch(() => null);
+  if (r) { if (!state.others.some((o) => o.uid === r.uid)) setState({ others: [...state.others, r] }); return { ok: true, p: r }; }
+  return { ok: false, why: 'no-existe' };
+}
+export function addFriend(uid: string) {
+  const me = state.me!; if (uid === me.uid) return;
+  try { localStorage.setItem('kgh.fhide', JSON.stringify(hidden().filter((x) => x !== uid))); } catch { /* */ }
+  const p = playerById(uid);
+  if (!(me.friends || []).includes(uid)) commit({ ...me, friends: [...(me.friends || []), uid].slice(-150) }, null); else setState({});
+  toast(`${p?.nick || 'Tu amigo'} ya está en tus amigos`, 'reward');
+  try { state.backend?.room?.emit('ping', { to: uid, text: `${me.nick} te ha añadido como amigo` }); } catch { /* */ }
+}
+export function removeFriend(uid: string) {
+  const me = state.me!;
+  try { localStorage.setItem('kgh.fhide', JSON.stringify([...hidden().filter((x) => x !== uid), uid].slice(-150))); } catch { /* */ }
+  commit({ ...me, friends: (me.friends || []).filter((x) => x !== uid) }, null);
+}
+// Quien te ha añadido pasa a tu lista y te avisa (una vez).
+function syncFriends() {
+  const me = state.me; if (!me) return;
+  const mine = me.friends || []; const h = hidden();
+  const fresh = state.others.filter((p) => p.friends?.includes(me.uid) && !mine.includes(p.uid) && !h.includes(p.uid));
+  if (!fresh.length) return;
+  commit({ ...me, friends: [...mine, ...fresh.map((p) => p.uid)].slice(-150) }, null);
+  for (const p of fresh) toast(`${p.nick} te ha añadido como amigo`, 'reward');
+}
+export type FriendMetric = 'liga' | 'nivel' | 'retos' | string;
+export function friendsBoard(metric: FriendMetric, s = state): { p: PublicProfile; v: number }[] {
+  if (!s.me) return [];
+  const lb = metric === 'liga' ? leagueBoard(s) : [];
+  const val = (p: PublicProfile) => metric === 'liga' ? (lb.find((r) => r.p.uid === p.uid)?.lp || 0) : metric === 'nivel' ? p.level * 100000 + (p.xp || 0) : metric === 'retos' ? p.stats.chalWon : (p.best[metric]?.s || 0);
+  return [s.me, ...friendsOf(s)].map((p) => ({ p, v: val(p) })).sort((a, b) => b.v - a.v);
+}
+// El gran rival: el amigo con el que más retos tienes (y, a igualdad, el más igualado).
+export function bigRival(s = state): { p: PublicProfile; h: H2H } | null {
+  const rows = friendsOf(s).map((p) => ({ p, h: headToHead(p.uid, s) })).filter((r) => r.h.total > 0);
+  rows.sort((a, b) => b.h.total - a.h.total || Math.abs(a.h.w - a.h.l) - Math.abs(b.h.w - b.h.l));
+  return rows[0] || null;
 }
