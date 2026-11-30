@@ -99,8 +99,10 @@
     }
   };
   function loadImgs(av) {
-    var jobs = [];
-    function add(path, src) { if (!src) return; jobs.push(new Promise(function (res) { var i = new Image(); i.onload = function () { K.imgs[path] = i; res(); }; i.onerror = function () { res(); }; i.src = src; })); }
+    var jobs = [], done = 0;
+    // avisa al hub de cuánto lleva cargado (pantalla de carga con el avatar corriendo)
+    function tick() { done++; post({ type: 'kgh:progress', p: jobs.length ? done / jobs.length : 1 }); }
+    function add(path, src) { if (!src) return; jobs.push(new Promise(function (res) { var i = new Image(); i.onload = function () { K.imgs[path] = i; tick(); res(); }; i.onerror = function () { tick(); res(); }; i.src = src; })); }
     if (av) {
       add('portrait', av.portrait); add('car', av.car);
       ['idle', 'run1', 'run2', 'run3', 'run4', 'jump', 'win', 'back1', 'back2'].forEach(function (k) { add('body.' + k, av.body && av.body[k]); });
@@ -113,6 +115,9 @@
   }
   function go() {
     if (K.started) return; K.started = true;
+    // con las imágenes ya cargadas, vuelve a pintar la escena de salida (la primera se pintó sin arte)
+    try { K.redraw && K.redraw(); } catch (e) {}
+    post({ type: 'kgh:ready' });
     countdown(function () { K.t0 = performance.now(); startFn && startFn(); });
   }
   function countdown(done) {

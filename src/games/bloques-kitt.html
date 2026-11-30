@@ -83,7 +83,7 @@
     if (st.t < 4 && st.alive && !d) K.text(ctx, 'ARRASTRA LAS PIEZAS AL TABLERO', W / 2, 490, 14, '#FFF6EC');
     cv.end();
   }
-  reset(); requestAnimationFrame(function (ts) { last = ts; draw(0); });
+  reset(); requestAnimationFrame(function (ts) { last = ts; draw(0); }); K.redraw = function () { draw(0); };
   K.onStart(function () { reset(); requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); }); });
 })();
 </script>

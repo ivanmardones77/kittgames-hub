@@ -107,7 +107,7 @@
     if (st.t < 3 && st.alive) K.text(ctx, 'TOCA O DESLIZA A LOS LADOS', W / 2, 620, 14, '#FFF6EC');
     cv.end();
   }
-  reset(); requestAnimationFrame(function (ts) { last = ts; draw(0); });
+  reset(); requestAnimationFrame(function (ts) { last = ts; draw(0); }); K.redraw = function () { draw(0); };
   K.onStart(function () { reset(); requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); }); });
 })();
 </script>

@@ -84,7 +84,7 @@
     if (st.t < 3 && st.alive) K.text(ctx, 'TOCA PARA SOLTAR EL BLOQUE', W / 2, 620, 14, '#FFF6EC');
     cv.end();
   }
-  reset(); requestAnimationFrame(function (ts) { last = ts; draw(0); });
+  reset(); requestAnimationFrame(function (ts) { last = ts; draw(0); }); K.redraw = function () { draw(0); };
   var started = false;
   K.onStart(function () { reset(); started = true; requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); }); });
 })();
