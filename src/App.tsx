@@ -60,7 +60,7 @@ export default function App() {
       {nav.s === 'social' && <Social go={go} p={nav.p} />}
       {nav.s === 'bazar' && <Bazar go={go} />}
       {nav.s === 'perfil' && <Profile go={go} />}
-      {nav.s === 'amigos' && <Friends key={nav.p?.code || 'f'} go={go} p={nav.p} />}
+      {nav.s === 'amigos' && <Friends key={(nav.p?.code || '') + (nav.p?.chat || '') || 'f'} go={go} p={nav.p} />}
       {nav.s === 'jugador' && <Profile go={go} uid={nav.p?.uid} />}
       {nav.s === 'editor' && <div className="max-w-[560px] md:max-w-[860px] mx-auto px-3 pb-28 pt-2"><h1 className="font-display font-black uppercase text-[34px] leading-none mb-3">Tu avatar</h1><Editor initial={me.dna} onSave={(d) => { if (saveDNA(d)) back(); }} /></div>}
       {nav.s === 'pase' && <Pase />}
