@@ -1,6 +1,6 @@
 import { useRef, useSyncExternalStore } from 'react';
 import { Backend, connectBackend } from './backend';
-import { PublicProfile, Wallet, Challenge, ChatMsg, ClubDef } from './model';
+import { PublicProfile, Wallet, Challenge, ChatMsg, ClubDef, DirectMsg } from './model';
 import { DNA, dnaItemIds } from './avatar/dna';
 import { BASE_ITEMS, ITEM } from './avatar/catalog';
 import { botProfiles, botAnswer, botChallengesFor, botChat, botScore, botPlaysTournament, BOT_CLUBS } from './bots';
@@ -16,8 +16,10 @@ interface State {
   ready: boolean; backend: Backend | null; me: PublicProfile | null; wallet: Wallet | null;
   others: PublicProfile[]; bots: PublicProfile[]; online: { uid: string; nick: string; screen?: string }[];
   toasts: Toast[]; popups: Popup[]; syncError: string | null; now: number;
+  msgs: DirectMsg[]; chatWith: string | null; readAt: Record<string, number>;
 }
-let state: State = { ready: false, backend: null, me: null, wallet: null, others: [], bots: botProfiles(), online: [], toasts: [], popups: [], syncError: null, now: Date.now() };
+function loadJSON0(k: string, d: any) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }
+let state: State = { ready: false, backend: null, me: null, wallet: null, others: [], bots: botProfiles(), online: [], toasts: [], popups: [], syncError: null, now: Date.now(), msgs: [], chatWith: null, readAt: loadJSON0('kgh.dmread', {}) };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 const setState = (p: Partial<State>) => { state = { ...state, ...p }; emit(); };
@@ -90,8 +92,9 @@ export async function boot() {
     // los perfiles buscados por código que aún no han llegado en la lista se conservan
     const got = ps.filter((p) => p.uid !== b.uid); const ids = new Set(got.map((p) => p.uid));
     setState({ others: [...got, ...state.others.filter((o) => !ids.has(o.uid) && (state.me?.friends || []).includes(o.uid))], syncError: null });
-    settleChallenges(); syncFriends();
+    settleChallenges(); syncFriends(); notifyMsgs();
   }, (msg) => setState({ syncError: msg }));
+  if (b.dm) pollDm();
   // en Cloudflare no hay presencia en vivo: el perfil se «toca» cada 2 minutos para salir como activo
   if (b.mode === 'cf') setInterval(() => { if (state.me && document.visibilityState === 'visible') persist(true, false); }, 120000);
   if (b.room) {
@@ -100,7 +103,7 @@ export async function boot() {
       b.room.on('ping', (d: any) => { if (d && d.to === b.uid && typeof d.text === 'string') toast(d.text.slice(0, 80), 'reward'); });
     } catch { /* sin sala */ }
   }
-  setInterval(() => { setState({ now: Date.now(), bots: botProfiles() }); settleChallenges(); }, 15000);
+  setInterval(() => { setState({ now: Date.now(), bots: botProfiles() }); settleChallenges(); notifyMsgs(); }, 15000);
   if (pub) onSessionStart();
 }
 export function setPresence(screen: string) {
@@ -468,3 +471,95 @@ export function bigRival(s = state): { p: PublicProfile; h: H2H } | null {
   rows.sort((a, b) => b.h.total - a.h.total || Math.abs(a.h.w - a.h.l) - Math.abs(b.h.w - b.h.l));
   return rows[0] || null;
 }
+
+// ---------- mensajes y stickers entre amigos ----------
+// En Cloudflare van por el servidor (privados). En el artefacto y en modo local, los que envías van en tu perfil
+// (campo dm) y los de los demás se leen de sus perfiles. Los bots contestan con una frase o un sticker.
+let dmSince = 0; let dmTimer: any = null;
+async function pollDm() {
+  const b = state.backend; if (!b?.dm) return;
+  clearTimeout(dmTimer);
+  if (state.me && (typeof document === 'undefined' || document.visibilityState !== 'hidden')) {
+    const r = await b.dm.inbox(dmSince);
+    if (r) {
+      dmSince = r.now - 3000;
+      if (r.msgs.length) { const map = new Map(state.msgs.map((m) => [m.id, m])); r.msgs.forEach((m) => map.set(m.id, m)); setState({ msgs: [...map.values()].sort((a, c) => a.at - c.at).slice(-600) }); notifyMsgs(); }
+    }
+  }
+  dmTimer = setTimeout(pollDm, state.chatWith ? 4000 : 15000);
+}
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && state.backend?.dm) pollDm(); });
+
+const BOT_STICKERS = Object.values(ITEM).filter((i: any) => i.slot === 'sticker' && i.img).map((i: any) => i.id as string).concat(['st_0', 'st_2']);
+const BOT_SAYS = ['¡Hola!', '¡Buena partida!', '¿Una revancha?', 'Te reto', '¡Qué suerte!', 'Casi...', '¡Récord!', 'Gracias', 'Jajaja', '¡Vamos!'];
+function botReplies(mine: DirectMsg[], me: PublicProfile, s: State): DirectMsg[] {
+  const out: DirectMsg[] = [];
+  for (const m of mine) {
+    if (!m.to.startsWith('bot_')) continue;
+    const h = hashStr(m.id); const at = m.at + 2500 + (h % 6000);
+    if (at > s.now + 1) continue;
+    const sticker = h % 3 === 0;
+    out.push({ id: 'r' + m.id, from: m.to, to: me.uid, k: sticker ? 'sticker' : 'frase', v: sticker ? BOT_STICKERS[h % BOT_STICKERS.length] : BOT_SAYS[h % BOT_SAYS.length], at });
+  }
+  return out;
+}
+export function allMsgs(s = state): DirectMsg[] {
+  const me = s.me; if (!me) return [];
+  if (s.backend?.dm) return [...s.msgs, ...botReplies(s.msgs.filter((m) => m.from === me.uid), me, s)].sort((a, b) => a.at - b.at);
+  const mine = me.dm || [];
+  const theirs = s.others.flatMap((p) => (p.dm || []).filter((m) => m.to === me.uid));
+  return [...mine, ...theirs, ...botReplies(mine, me, s)].sort((a, b) => a.at - b.at);
+}
+export function messagesWith(uid: string, s = state) { return allMsgs(s).filter((m) => m.from === uid || m.to === uid); }
+export function unreadFrom(uid: string, s = state) { const r = s.readAt[uid] || 0; return allMsgs(s).filter((m) => m.from === uid && m.to === s.me?.uid && m.at > r).length; }
+export function unreadTotal(s = state) { const me = s.me?.uid; return allMsgs(s).filter((m) => m.to === me && m.at > (s.readAt[m.from] || 0) && isFriend(m.from, s)).length; }
+export function markRead(uid: string) {
+  const last = messagesWith(uid).reduce((a, m) => Math.max(a, m.at), Date.now());
+  const readAt = { ...state.readAt, [uid]: last }; setState({ readAt });
+  try { localStorage.setItem('kgh.dmread', JSON.stringify(readAt)); } catch { /* */ }
+}
+export function openChat(uid: string | null) { setState({ chatWith: uid }); if (uid) { markRead(uid); if (state.backend?.dm) pollDm(); } }
+export function sendMessage(to: string, k: DirectMsg['k'], v: string) {
+  const me = state.me; if (!me) return;
+  v = v.replace(/[<>]/g, '').trim().slice(0, k === 'texto' ? 160 : 40); if (!v) return;
+  const m: DirectMsg = { id: mkUid('dm_'), from: me.uid, to, k, v, at: Date.now() };
+  const b = state.backend;
+  if (b?.dm) {
+    setState({ msgs: [...state.msgs, m] });
+    b.dm.send(m).then((ok) => { if (!ok) { setState({ msgs: state.msgs.filter((x) => x.id !== m.id) }); toast('No se ha podido enviar. Vuelve a intentarlo', 'warn'); } });
+  } else commit({ ...me, dm: [...(me.dm || []), m].slice(-40) }, null);
+  setState({ readAt: { ...state.readAt, [to]: m.at } });
+}
+
+// Avisos de mensajes nuevos: dentro de la app (aviso arriba) y, si das permiso, del sistema cuando no estás mirando.
+function notifiedAt(): number { const v = Number(loadJSON0('kgh.dmnot', 0)); if (!v) { try { localStorage.setItem('kgh.dmnot', String(Date.now())); } catch { /* */ } return Date.now(); } return v; }
+function notifyMsgs() {
+  const me = state.me; if (!me) return;
+  const since = notifiedAt();
+  const fresh = allMsgs().filter((m) => m.to === me.uid && m.at > since && m.from !== state.chatWith);
+  if (!fresh.length) { if (state.chatWith) markReadQuiet(state.chatWith); return; }
+  try { localStorage.setItem('kgh.dmnot', String(Math.max(...fresh.map((m) => m.at)))); } catch { /* */ }
+  for (const m of fresh.slice(-3)) {
+    const p = playerById(m.from); const nick = p?.nick || 'Un amigo';
+    const body = m.k === 'sticker' ? 'te ha enviado un sticker' : m.v;
+    toast(`${nick}: ${body}`, 'reward');
+    systemNotify(nick, body);
+  }
+  if (state.chatWith) markReadQuiet(state.chatWith);
+}
+function markReadQuiet(uid: string) { const last = messagesWith(uid).reduce((a, m) => Math.max(a, m.at), 0); if (last > (state.readAt[uid] || 0)) markRead(uid); }
+export function notifPermission(): 'granted' | 'denied' | 'default' | 'unsupported' {
+  try { return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission; } catch { return 'unsupported'; }
+}
+export async function enableNotifications() {
+  try { const r = await Notification.requestPermission(); setState({}); if (r === 'granted') { toast('Avisos activados'); systemNotify('KITTGAMES HUB', 'Así te llegarán los mensajes de tus amigos'); } else toast('Sin permiso para avisos. Puedes darlo en los ajustes del navegador', 'warn'); }
+  catch { toast('Este navegador no permite avisos aquí', 'warn'); }
+}
+function systemNotify(title: string, body: string) {
+  try {
+    if (notifPermission() !== 'granted' || (typeof document !== 'undefined' && document.visibilityState === 'visible' && document.hasFocus())) return;
+    const n = new Notification(title, { body, tag: 'kgh-dm', icon: undefined });
+    n.onclick = () => { try { window.focus(); n.close(); } catch { /* */ } };
+  } catch { /* */ }
+}
+export const tickNow = () => setState({ now: Date.now() });

@@ -4,6 +4,8 @@ import { DNA } from './avatar/dna';
 export interface ClubDef { id: string; name: string; color: number; emblem: string; founder: string; motto?: string }
 export interface Challenge { id: string; from: string; to: string; game: string; seed: number; s: number; at: number; msg?: string }
 export interface ChatMsg { id: string; club: string; uid: string; t: 'emote' | 'frase' | 'sticker'; v: string; at: number }
+// Mensaje privado entre jugadores: texto, frase rápida o sticker.
+export interface DirectMsg { id: string; from: string; to: string; k: 'texto' | 'sticker' | 'frase'; v: string; at: number }
 export interface BestEntry { s: number; seed: number; at: number }
 export interface PublicProfile {
   uid: string; nick: string; dna: DNA; xp: number; level: number; title: string;
@@ -15,7 +17,8 @@ export interface PublicProfile {
   chat: ChatMsg[];
   stats: { plays: number; chalWon: number; chalLost: number; casinoWon: number; trophies: number };
   showcase: string[]; stickers: string[];
-  friends?: string[]; // uids de sus amigos (la amistad cuenta si cualquiera de los dos tiene al otro)
+  friends?: string[];
+  dm?: DirectMsg[]; // fuera de Cloudflare (artefacto y modo local) los mensajes enviados van en el perfil // uids de sus amigos (la amistad cuenta si cualquiera de los dos tiene al otro)
   updatedAt: number; bot?: boolean; skill?: number;
 }
 export interface MissionState { id: string; prog: number; claimed: boolean }

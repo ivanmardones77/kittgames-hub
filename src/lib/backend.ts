@@ -1,4 +1,4 @@
-import { PublicProfile, Wallet } from './model';
+import { PublicProfile, Wallet, DirectMsg } from './model';
 import { sanitizeDNA } from './avatar/dna';
 import { uid as mkUid } from './rng';
 import { serverBase } from './server';
@@ -19,6 +19,7 @@ export interface Backend {
   sample: any | null;
   reset(): Promise<void>;
   lookupCode?(code: string): Promise<PublicProfile | null>;
+  dm?: { send(m: DirectMsg): Promise<boolean>; inbox(since: number): Promise<{ now: number; msgs: DirectMsg[] } | null> };
 }
 
 const str = (v: unknown, max: number, d = '') => (typeof v === 'string' ? v.replace(/[<>]/g, '').slice(0, max) : d);
@@ -26,6 +27,11 @@ const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) 
 const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, any>) : {});
 const arr = (v: unknown) => (Array.isArray(v) ? v : []);
 
+export function cleanMsg(m: any): DirectMsg | null {
+  const k = ['texto', 'sticker', 'frase'].includes(m?.k) ? m.k : null;
+  const o = { id: str(m?.id, 60), from: str(m?.from, 80), to: str(m?.to, 80), k, v: str(m?.v, k === 'texto' ? 160 : 40), at: num(m?.at) };
+  return o.id && o.from && o.to && k && o.v ? (o as DirectMsg) : null;
+}
 // Lo que llega de otros jugadores no es de fiar: se limpia todo.
 export function sanitizeProfile(x: any, id?: string): PublicProfile | null {
   const o = obj(x);
@@ -52,6 +58,7 @@ export function sanitizeProfile(x: any, id?: string): PublicProfile | null {
     stats: { plays: num(st.plays), chalWon: num(st.chalWon), chalLost: num(st.chalLost), casinoWon: num(st.casinoWon), trophies: num(st.trophies) },
     showcase: arr(o.showcase).slice(0, 6).map((s) => str(s, 30)), stickers: arr(o.stickers).slice(0, 40).map((s) => str(s, 30)),
     friends: arr(o.friends).slice(0, 150).map((s) => str(s, 80)).filter(Boolean),
+    dm: arr(o.dm).slice(-40).map((m: any) => cleanMsg({ ...m, from: uid })).filter(Boolean) as DirectMsg[],
     updatedAt: num(o.updatedAt),
   };
 }
@@ -147,6 +154,10 @@ async function cfBackend(base: string): Promise<Backend | null> {
       const vis = () => { if (document.visibilityState === 'visible') { clearTimeout(t); tick(); } };
       document.addEventListener('visibilitychange', vis);
       return () => { stop = true; clearTimeout(t); document.removeEventListener('visibilitychange', vis); };
+    },
+    dm: {
+      send: async (m) => { try { const r = await fetch(base + '/api/social/msg', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ uid: loc.uid, key, id: m.id, to: m.to, k: m.k, v: m.v }) }); return r.ok; } catch { return false; } },
+      inbox: async (since) => { try { const r = await fetch(base + '/api/social/inbox', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ uid: loc.uid, key, since }) }); if (!r.ok) return null; const j = await r.json(); return { now: num(j.now), msgs: arr(j.msgs).map(cleanMsg).filter(Boolean) as DirectMsg[] }; } catch { return null; } },
     },
     lookupCode: async (code) => {
       try { const r = await fetch(`${base}/api/social/code/${encodeURIComponent(code)}`); if (!r.ok) return null; const j = await r.json(); return sanitizeProfile(j.player); } catch { return null; }
