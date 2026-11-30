@@ -12,19 +12,9 @@ export interface Peer { uid: string; nick: string; dna: DNA }
 
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[<>]/g, '').slice(0, n) : '');
 
-// Servidor de mesas online (Cloudflare). En el propio Worker, la misma dirección; en GitHub Pages, el de Cloudflare.
-// Dentro de claude.ai se usan las salas del artefacto y, sin conexión, todo corre en el navegador con bots.
-const CF = 'https://kittgames-hub.ivan-mardones.workers.dev';
-export function tableServer(): string | null {
-  try {
-    const o = (window as any).KGH_SERVER || localStorage.getItem('kgh_server');
-    if (o) return String(o).replace(/\/$/, '');
-  } catch { /* */ }
-  const h = location.hostname;
-  if (h.endsWith('.workers.dev')) return location.origin;
-  if (h.endsWith('github.io')) return CF;
-  return null;
-}
+// Servidor de mesas online (Cloudflare): ver lib/server.ts.
+import { serverBase } from '../lib/server';
+export const tableServer = serverBase;
 const wsUrl = (base: string, mesa: string) => base.replace(/^http/, 'ws') + '/ws/mesa/' + mesa;
 export async function tableInfo(mesa: string): Promise<number | null> {
   const b = tableServer(); if (!b) return null;
