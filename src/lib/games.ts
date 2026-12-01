@@ -1,4 +1,5 @@
 // Registro de juegos. Los playables vienen de Playable Studio y hablan con el hub por el puente KGH.
+import { FORGE_GAMES } from './forge-games'; /*forge*/
 export type GameKind = 'playable' | 'casino';
 export type AvatarMode = 'personaje' | 'coche' | 'pixel' | 'mascota' | 'ficha' | 'mc';
 export interface GameDef {
@@ -6,7 +7,7 @@ export interface GameDef {
   color: string; ink: string; serial: string; tagline: string; how: string;
   par: number; // puntuación «buena» de referencia (ligas y recompensas)
   maxRate: number; maxScore: number; minMs: number; // antitrampas: puntos por segundo creíbles, máximo absoluto y duración mínima
-  src?: string; // juegos de MundiCash: HTML propio en public/mc/<id>.html (gráficos originales, sin avatar)
+  src?: string; forge?: boolean; /*forge*/ // juegos de MundiCash: HTML propio en public/mc/<id>.html (gráficos originales, sin avatar)
 }
 export const GAMES: GameDef[] = [
   { id: 'kitt-run', name: 'KITT RUN', kind: 'playable', avatarMode: 'personaje', unlockLevel: 1, unlockGems: 0, color: '#E8B71A', ink: '#131210', serial: 'KG-101', tagline: 'Corre con tu avatar', how: 'Toca para saltar, doble toque para doble salto. Coge monedas y esquiva cajas.', par: 1500, maxRate: 120, maxScore: 60000, minMs: 3000 },
@@ -30,6 +31,7 @@ export const GAMES: GameDef[] = [
   { id: 'mc-knife', name: 'DART RUSH 3D', kind: 'playable', avatarMode: 'mc', unlockLevel: 1, unlockGems: 0, color: '#C99A1E', ink: '#FFFFFF', serial: 'MC-309', tagline: 'Clava los dardos', how: 'Lanza dardos a la diana giratoria sin chocar con otros.', par: 1200, maxRate: 300, maxScore: 48000, minMs: 3000, src: 'knife' },
   { id: 'mc-crowd', name: 'CROWD RUNNER 3D', kind: 'playable', avatarMode: 'mc', unlockLevel: 1, unlockGems: 0, color: '#00B72D', ink: '#FFFFFF', serial: 'MC-310', tagline: 'Haz crecer tu escuadrón', how: 'Pasa por las puertas buenas y supera a los rivales.', par: 1700, maxRate: 425, maxScore: 68000, minMs: 3000, src: 'crowd' },
 ];
+GAMES.push(...FORGE_GAMES); /*forge*/
 export const GAME = Object.fromEntries(GAMES.map((g) => [g.id, g])) as Record<string, GameDef>;
 export const PLAYABLES = GAMES.filter((g) => g.kind === 'playable');
 export const AVATAR_MODE_LABEL: Record<AvatarMode, string> = { personaje: 'Tu avatar completo', coche: 'Tu coche personalizado', pixel: 'Tu avatar en pixel', mascota: 'Tu avatar como mascota', ficha: 'Tu cara en la ficha', mc: 'Gráficos 3D' };

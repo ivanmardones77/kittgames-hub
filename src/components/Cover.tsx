@@ -14,13 +14,16 @@ import C9 from '../assets/art/c_poker.webp';
 const MCI = import.meta.glob('../assets/mc/*.webp', { eager: true, import: 'default' }) as Record<string, string>;
 const MC_COVER: Record<string, string> = {};
 for (const k in MCI) MC_COVER['mc-' + k.split('/').pop()!.replace('.webp', '')] = MCI[k];
-export const COVER_IMG: Record<string, string> = { ...MC_COVER, 'kitt-run': C1, 'turbo-kitt': C2, 'torre-kitt': C3, 'pixel-salto': C4, 'bloques-kitt': C5, bingo: C6, slots: C7, parchis: C8, poker: C9 };
+const FGI = import.meta.glob('../assets/forge/*.{webp,png,jpg}', { eager: true, import: 'default' }) as Record<string, string>; /*forge*/
+const FG_COVER: Record<string, string> = {};
+for (const k in FGI) FG_COVER[k.split('/').pop()!.replace(/\.(webp|png|jpg)$/, '')] = FGI[k];
+export const COVER_IMG: Record<string, string> = { ...MC_COVER, ...FG_COVER, 'kitt-run': C1, 'turbo-kitt': C2, 'torre-kitt': C3, 'pixel-salto': C4, 'bloques-kitt': C5, bingo: C6, slots: C7, parchis: C8, poker: C9 };
 
 // Portada de Magnific + tu avatar (o tu coche) encima: cada cartucho es personal.
 export function Cover({ id, dna, level = 1, className = '', px = 120 }: { id: string; dna: DNA; level?: number; className?: string; px?: number }) {
   const s = px;
   let over: React.ReactNode = null;
-  if (id.startsWith('mc-')) return <div className={cx('relative overflow-hidden aspect-square', className)}><img src={COVER_IMG[id]} alt="" className="absolute inset-0 w-full h-full object-cover" draggable={false} /></div>;
+  if (id.startsWith('mc-') || id.startsWith('fg-')) return <div className={cx('relative overflow-hidden aspect-square', className)}><img src={COVER_IMG[id]} alt="" className="absolute inset-0 w-full h-full object-cover" draggable={false} /></div>;
   switch (id) {
     case 'kitt-run': over = <div className="absolute" style={{ left: '4%', bottom: '2%' }}><Avatar dna={dna} crop="full" pose="run1" size={s * 0.36} frame={false} /></div>; break;
     case 'turbo-kitt': over = <div className="absolute left-1/2 -translate-x-1/2" style={{ bottom: '4%' }}><Car dna={dna} level={level} size={s * 0.24} /></div>; break;

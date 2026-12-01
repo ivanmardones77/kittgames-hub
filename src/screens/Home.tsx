@@ -58,8 +58,8 @@ export function Home({ go, openGame }: { go: (n: Nav) => void; openGame: (id: st
   const myLp = league.find((r) => r.p.uid === me.uid)?.lp || 0; const div = divisionOf(myLp);
 
   // Los juegos de MundiCash van solo en su pestaña (no salen en «Todos» ni en el resto); ahí se irán subiendo más.
-  const list = GAMES.filter((g) => (cat === 'mundicash' ? !!g.src : !g.src && (cat === 'todos' || (cat === 'nuevos' ? ['poker', 'parchis'].includes(g.id) : cat === 'playable' ? g.kind === 'playable' : g.kind === cat))) && (!q || g.name.toLowerCase().includes(q.toLowerCase())));
-  const mcCount = GAMES.filter((g) => !!g.src).length;
+  const list = GAMES.filter((g) => (cat === 'mundicash' ? !!g.src && !g.forge : (!g.src || !!g.forge) && (cat === 'todos' || (cat === 'nuevos' ? (!!g.forge || ['poker', 'parchis'].includes(g.id)) /*forge*/ : cat === 'playable' ? g.kind === 'playable' : g.kind === cat))) && (!q || g.name.toLowerCase().includes(q.toLowerCase())));
+  const mcCount = GAMES.filter((g) => !!g.src && !g.forge).length;
 
   const ticker = useMemo(() => {
     const out: string[] = [];
