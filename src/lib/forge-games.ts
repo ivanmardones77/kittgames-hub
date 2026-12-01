@@ -20,5 +20,24 @@ export const FORGE_GAMES: GameDef[] = [
   "minMs": 3000,
   "src": "fg-drift-control",
   "forge": true
+ },
+ {
+  "id": "fg-gymbros",
+  "name": "GYMBROS",
+  "kind": "playable",
+  "avatarMode": "mc",
+  "unlockLevel": 1,
+  "unlockGems": 0,
+  "color": "#FF5A1F",
+  "ink": "#0A0A0A",
+  "serial": "FG-402",
+  "tagline": "Press de banca explosivo",
+  "how": "Toca o pulsa ESPACIO cuando el marcador cruce la zona verde. 10 repeticiones.",
+  "par": 1800,
+  "maxRate": 900,
+  "maxScore": 3800,
+  "minMs": 4000,
+  "src": "fg-gymbros",
+  "forge": true
  }
 ];
