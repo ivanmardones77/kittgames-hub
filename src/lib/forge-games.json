@@ -36,5 +36,24 @@
   "minMs": 4000,
   "src": "fg-gymbros",
   "forge": true
+ },
+ {
+  "id": "fg-bestial-arena",
+  "name": "BESTIAL ARENA",
+  "kind": "playable",
+  "avatarMode": "mc",
+  "unlockLevel": 1,
+  "unlockGems": 0,
+  "color": "#D97706",
+  "ink": "#0B0E14",
+  "serial": "FG-403",
+  "tagline": "Duelo medieval contra la IA",
+  "how": "A/D mover · Espacio salto · J atacar · K parar · L esquivar. Vence a 0 PV del rival.",
+  "par": 2750,
+  "maxRate": 1200,
+  "maxScore": 4000,
+  "minMs": 3000,
+  "src": "fg-bestial-arena",
+  "forge": true
  }
 ]
