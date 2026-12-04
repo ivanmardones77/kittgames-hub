@@ -51,7 +51,7 @@ export const FORGE_GAMES: GameDef[] = [
   "ink": "#0B0E14",
   "serial": "FG-403",
   "tagline": "Duelo medieval contra la IA",
-  "how": "A/D mover · Espacio salto · J atacar · K parar · L esquivar. Vence a 0 PV del rival.",
+  "how": "A/D mover · Espacio saltar · J atacar · K bloquear · L esquivar. A 0 PV, el rival cae.",
   "par": 2750,
   "maxRate": 1200,
   "maxScore": 4000,
