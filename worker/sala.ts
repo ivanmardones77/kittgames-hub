@@ -17,7 +17,7 @@ const cleanDna = (d: unknown) => {
   }
   return out;
 };
-const GAMES = ['kitt-run', 'turbo-kitt', 'torre-kitt', 'pixel-salto', 'bloques-kitt', 'orbita-kitt', 'kitt-surf'];
+const GAMES = ['kitt-run', 'turbo-kitt', 'torre-kitt', 'pixel-salto', 'bloques-kitt', 'orbita-kitt', 'kitt-surf', 'kitt-beat', 'mini-golf-kitt', 'serpiente-kitt', 'kitt-gancho'];
 export const DUEL_LIMIT = 75000; // ms de partida como mucho
 const PLAZA_MAX = 60;
 
