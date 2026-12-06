@@ -211,7 +211,7 @@ export function applyTheme(t: string) { document.documentElement.dataset.kgh = t
 export async function resetAll() { await state.backend?.reset(); try { localStorage.clear(); } catch { /* */ } location.reload(); }
 
 // ---------- partidas ----------
-export type PlayCtx = { type: 'free' } | { type: 'tourn'; tid: string } | { type: 'chal-send'; to: string; msg?: string } | { type: 'chal-answer'; chal: Challenge };
+export type PlayCtx = { type: 'free' } | { type: 'duel'; room: string | null; rival: string } | { type: 'tourn'; tid: string } | { type: 'chal-send'; to: string; msg?: string } | { type: 'chal-answer'; chal: Challenge };
 export interface RunResult { ok: boolean; reason?: string; xp: number; coins: number; newBest: boolean; prevBest: number; rankBefore?: number; rankAfter?: number; chalOutcome?: 'win' | 'lose' | 'tie' | 'pending'; rivalScore?: number }
 
 export function recordRun(r: RunReport, ctx: PlayCtx): RunResult {
@@ -249,6 +249,24 @@ export function recordRun(r: RunReport, ctx: PlayCtx): RunResult {
   settleChallenges();
   return res;
 }
+
+// ---------- duelos en directo ----------
+export const DUEL_ENTRY = 50;
+export function duelPay(): boolean {
+  if ((state.wallet?.coins || 0) < DUEL_ENTRY) return false;
+  commit(state.me, { ...state.wallet!, coins: state.wallet!.coins - DUEL_ENTRY }); return true;
+}
+export function duelSettle(outcome: 'win' | 'lose' | 'tie', game: string, diff: number) {
+  const w = { ...state.wallet!, history: [...state.wallet!.history] }; const me = { ...state.me!, stats: { ...state.me!.stats } };
+  const prize = outcome === 'win' ? DUEL_ENTRY * 2 : outcome === 'tie' ? DUEL_ENTRY : 0;
+  w.coins += prize;
+  w.history = [{ at: Date.now(), game, s: prize - DUEL_ENTRY, ok: true, ctx: 'duelo' }, ...w.history].slice(0, 40);
+  w.duel = { w: (w.duel?.w || 0) + (outcome === 'win' ? 1 : 0), l: (w.duel?.l || 0) + (outcome === 'lose' ? 1 : 0), t: (w.duel?.t || 0) + (outcome === 'tie' ? 1 : 0) };
+  addXp(me, w, outcome === 'win' ? 40 : 15);
+  commit(me, w);
+  return prize;
+}
+export const refreshInbox = () => { if (state.backend?.dm) pollDm(); };
 
 export function casinoRound(game: string, bet: number, win: number) {
   const w = { ...state.wallet! }; const me = { ...state.me!, stats: { ...state.me!.stats } };
@@ -572,6 +590,7 @@ function notifyMsgs() {
   try { localStorage.setItem('kgh.dmnot', String(Math.max(...fresh.map((m) => m.at)))); } catch { /* */ }
   for (const m of fresh.slice(-3)) {
     const p = playerById(m.from); const nick = p?.nick || 'Un amigo';
+    if (m.k === 'duelo') continue; // la invitación a duelo sale en su propia ventana
     const body = m.k === 'sticker' ? 'te ha enviado un sticker' : m.v;
     toast(`${nick}: ${body}`, 'reward');
     systemNotify(nick, body);
@@ -588,6 +607,7 @@ function onSwMessage(m: any) {
   if (m.type === 'kgh:open' && typeof m.url === 'string') { try { location.hash = new URL(m.url).hash || ''; } catch { /* */ } return; }
   if (m.type !== 'kgh:push') return;
   if (m.kind === 'msgs') { if (state.backend?.dm) pollDm(); return; } // el chat ya avisa dentro de la app
+  if (m.kind === 'retos' && String(m.url || '').startsWith('#duelo=')) { if (state.backend?.dm) pollDm(); return; } // sale la ventana del duelo
   if (m.kind === 'amigos') return; // ya sale «X te ha añadido como amigo»
   toast(`${String(m.title || '').slice(0, 40)}: ${String(m.body || '').slice(0, 80)}`, 'reward');
 }

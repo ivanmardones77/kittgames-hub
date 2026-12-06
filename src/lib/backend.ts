@@ -28,7 +28,7 @@ const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (
 const arr = (v: unknown) => (Array.isArray(v) ? v : []);
 
 export function cleanMsg(m: any): DirectMsg | null {
-  const k = ['texto', 'sticker', 'frase'].includes(m?.k) ? m.k : null;
+  const k = ['texto', 'sticker', 'frase', 'duelo'].includes(m?.k) ? m.k : null;
   const o = { id: str(m?.id, 60), from: str(m?.from, 80), to: str(m?.to, 80), k, v: str(m?.v, k === 'texto' ? 160 : 40), at: num(m?.at) };
   return o.id && o.from && o.to && k && o.v ? (o as DirectMsg) : null;
 }

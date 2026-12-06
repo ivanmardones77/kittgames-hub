@@ -5,7 +5,7 @@ export interface ClubDef { id: string; name: string; color: number; emblem: stri
 export interface Challenge { id: string; from: string; to: string; game: string; seed: number; s: number; at: number; msg?: string }
 export interface ChatMsg { id: string; club: string; uid: string; t: 'emote' | 'frase' | 'sticker'; v: string; at: number }
 // Mensaje privado entre jugadores: texto, frase rápida o sticker.
-export interface DirectMsg { id: string; from: string; to: string; k: 'texto' | 'sticker' | 'frase'; v: string; at: number }
+export interface DirectMsg { id: string; from: string; to: string; k: 'texto' | 'sticker' | 'frase' | 'duelo'; v: string; at: number }
 export interface BestEntry { s: number; seed: number; at: number }
 export interface PublicProfile {
   uid: string; nick: string; dna: DNA; xp: number; level: number; title: string;
@@ -29,6 +29,7 @@ export interface Wallet {
   streak: { last: string; count: number };
   tAttempts: Record<string, number>; tClaimed: string[]; chalSeen: string[]; chalSettled: string[];
   history: { at: number; game: string; s: number; ok: boolean; ctx?: string }[];
+  duel?: { w: number; l: number; t: number };
   purchases: { at: number; what: string; gems: number }[];
   settings: { theme: 'mundi' | 'noche' | 'papel' | 'neon' | 'esmeralda' | 'oro' | 'azul'; sound: boolean; testAll?: boolean };
   created: number;
