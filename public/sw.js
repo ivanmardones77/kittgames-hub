@@ -12,10 +12,12 @@ self.addEventListener('push', (e) => {
     icon: 'icon-192.png', badge: 'badge-96.png',
     data: { url: d.url || '#', kind: d.kind || '' },
   };
+  // Sticker: se ve grande en Android/Windows (image) y como miniatura en Mac (icon).
+  if (d.image) { const img = new URL(d.image, self.registration.scope).href; opts.image = img; opts.icon = img; }
   e.waitUntil((async () => {
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const front = wins.find((w) => w.visibilityState === 'visible' && w.focused);
-    if (front && d.kind !== 'test') { front.postMessage({ type: 'kgh:push', title, body: opts.body, url: opts.data.url, kind: d.kind }); return; }
+    if (front && d.kind !== 'test') { front.postMessage({ type: 'kgh:push', title, body: opts.body, url: opts.data.url, kind: d.kind, image: opts.image }); return; }
     await self.registration.showNotification(title, opts);
   })());
 });
