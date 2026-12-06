@@ -11,11 +11,14 @@
 //   GET  /api/social/ghost?u=&g=&s=  fantasma de un jugador en ese juego y semilla
 //   POST /api/social/duel            { uid, key, to, room, game }  invita a un amigo a un duelo en directo (mensaje + aviso)
 //   POST /api/social/mesa            { uid, key, to, mesa }        invita a un amigo a tu mesa de póker, parchís o bingo
+//   GET  /api/social/war?w=&c=       rival de un club en la guerra de clubes de esa semana (se empareja el lunes)
 // Avisos (Web Push) que salen solos: mensajes, retos recibidos y respondidos, amigos nuevos, récords superados y chat del club.
 import { DurableObject } from 'cloudflare:workers';
 import { friendCode, parseCode } from '../src/lib/friends';
 import { GAME } from '../src/lib/games';
 import { BOT_CLUBS } from '../src/lib/clubs';
+import { botOpponent, clubWarScore } from '../src/lib/war';
+import { weekKey, hashStr } from '../src/lib/rng';
 import { newVapid, sendPush, Vapid, PushSub } from './push';
 
 const SUBJECT = 'https://kittgames-hub.ivan-mardones.workers.dev';
@@ -107,6 +110,43 @@ export class Social extends DurableObject {
       this.notify(u, 'club', small ? { title: `${name} · ${nick}`, body: what, url: '#club', tag: 'club' + club.slice(-12), image: m.t === 'sticker' ? this.stickerImg(m.v) : undefined } : { title: name, body: `Hay mensajes nuevos en el chat del club. ${nick}: ${what}`, url: '#club', tag: 'club' + club.slice(-12) });
     }
   }
+  // ---------- guerra de clubes ----------
+  // Emparejamiento de la semana: se hace la primera vez que alguien lo pide (normalmente el lunes) con los clubs que
+  // han tenido actividad en las últimas 2 semanas, más los de bots. Si llega un club nuevo, juega contra un club de bots.
+  private warMap(wk: string): Record<string, string> {
+    const sql = this.ctx.storage.sql; const key = 'war:' + wk;
+    const row = sql.exec('SELECT v FROM kv WHERE k = ?', key).toArray()[0] as any;
+    if (row) { try { return JSON.parse(row.v); } catch { /* se rehace */ } }
+    const real = (sql.exec('SELECT DISTINCT club FROM p WHERE club IS NOT NULL AND at > ?', Date.now() - 14 * DAY).toArray() as any[]).map((r) => String(r.club)).filter((c) => c && !BOT_CLUBS.some((b) => b.id === c));
+    const all = [...real, ...BOT_CLUBS.map((b) => b.id)].map((c) => ({ c, h: hashStr(c + wk) })).sort((a, b) => a.h - b.h).map((x) => x.c);
+    const map: Record<string, string> = {};
+    for (let i = 0; i + 1 < all.length; i += 2) { map[all[i]] = all[i + 1]; map[all[i + 1]] = all[i]; }
+    if (all.length % 2) { const last = all[all.length - 1]; map[last] = botOpponent(last, wk); }
+    sql.exec('INSERT OR REPLACE INTO kv (k, v) VALUES (?, ?)', key, JSON.stringify(map));
+    return map;
+  }
+  private warOpp(club: string, wk: string) {
+    const map = this.warMap(wk); if (map[club]) return map[club];
+    map[club] = botOpponent(club, wk); this.ctx.storage.sql.exec('INSERT OR REPLACE INTO kv (k, v) VALUES (?, ?)', 'war:' + wk, JSON.stringify(map));
+    return map[club];
+  }
+  private warPlayers(clubs: string[]) {
+    const rows = this.ctx.storage.sql.exec(`SELECT d FROM p WHERE club IN (${clubs.map(() => '?').join(',')}) AND at > ?`, ...clubs, Date.now() - 14 * DAY).toArray() as any[];
+    return rows.map((r) => { try { return JSON.parse(r.d); } catch { return null; } }).filter(Boolean);
+  }
+  private warSeen = new Map<string, number>();
+  // un miembro suma puntos: si con eso su club adelanta al rival, se avisa a los del club rival («¡os están pasando!»)
+  private warEvent(club: string, wk: string, delta: number, old: any, p: any) {
+    try {
+      const opp = this.warOpp(club, wk);
+      const ps = this.warPlayers([club, opp]).map((x) => (x.uid === p.uid ? p : x));
+      const mine = clubWarScore(club, wk, ps), theirs = clubWarScore(opp, wk, ps);
+      if (!(mine > theirs && mine - delta <= theirs)) return;
+      const k = opp + '|' + wk; if (Date.now() - (this.warSeen.get(k) || 0) < 3 * 3600000) return; this.warSeen.set(k, Date.now());
+      const name = this.clubName(club);
+      for (const m of ps.filter((x) => x.club === opp && x.uid !== p.uid).slice(0, 60)) this.notify(m.uid, 'club', { title: '⚔ ¡Os están pasando!', body: `${name} os adelanta en la guerra de clubes: ${mine} a ${theirs}. ¡A jugar!`, url: '#club', tag: 'war' + opp.slice(-10) });
+    } catch (e) { console.log('[guerra] error', String(e)); }
+  }
   // Compara el perfil anterior con el nuevo y avisa a quien corresponda.
   private profileEvents(uid: string, old: any, p: any) {
     const sql = this.ctx.storage.sql; const nick = String(p.nick || 'Un jugador'); const now = Date.now();
@@ -115,11 +155,12 @@ export class Social extends DurableObject {
     const oldM = new Set<string>((Array.isArray(old.chat) ? old.chat : []).map((m: any) => m && m.id));
     const newMsgs = (Array.isArray(p.chat) ? p.chat.slice(-20) : []).filter((m: any) => m && typeof m.id === 'string' && !oldM.has(m.id) && typeof m.club === 'string' && m.club === p.club);
     if (newMsgs.length) this.clubChat(uid, nick, p.club, newMsgs[newMsgs.length - 1]);
+    if (p.cw && typeof p.cw.c === 'string' && p.cw.k === weekKey() && (Number(p.cw.p) || 0) > (old.cw && old.cw.k === p.cw.k ? Number(old.cw.p) || 0 : 0)) this.warEvent(p.cw.c, p.cw.k, (Number(p.cw.p) || 0) - (old.cw && old.cw.k === p.cw.k ? Number(old.cw.p) || 0 : 0), old, p);
     const oldC = new Set<string>((Array.isArray(old.chal) ? old.chal : []).map((c: any) => c && c.id));
     for (const c of Array.isArray(p.chal) ? p.chal.slice(-30) : []) {
       if (!c || typeof c.id !== 'string' || oldC.has(c.id) || typeof c.to !== 'string') continue;
       sql.exec('INSERT OR IGNORE INTO c (id, f, t, g, s, at) VALUES (?, ?, ?, ?, ?, ?)', c.id.slice(0, 60), uid, c.to.slice(0, 80), String(c.game || '').slice(0, 40), Math.floor(Number(c.s) || 0), now);
-      this.notify(c.to, 'retos', { title: `${nick} te ha retado`, body: `${gname(c.game)} · su marca: ${Math.floor(Number(c.s) || 0)}. ¿La superas?`, url: '#retos' });
+      this.notify(c.to, 'retos', { title: `${nick} te ha retado${[50, 100, 500].includes(Number(c.bet)) ? ` · apuesta ${c.bet}` : ''}`, body: `${gname(c.game)} · su marca: ${Math.floor(Number(c.s) || 0)}. ¿La superas?`, url: '#retos' });
     }
     const oldR = old.resp && typeof old.resp === 'object' ? old.resp : {};
     for (const id of Object.keys(p.resp && typeof p.resp === 'object' ? p.resp : {}).slice(-40)) {
@@ -182,14 +223,16 @@ export class Social extends DurableObject {
         return json({ now, msgs: rows.map((r) => ({ id: r.id, from: r.f, to: r.t, k: r.k, v: r.v, at: r.at })) });
       }
       const to = typeof b.to === 'string' ? b.to.slice(0, 80) : '';
-      const k = ['texto', 'sticker', 'frase'].includes(b.k) ? b.k : '';
-      const v = typeof b.v === 'string' ? b.v.replace(/[<>]/g, '').trim().slice(0, k === 'texto' ? 160 : 40) : '';
+      const k = ['texto', 'sticker', 'frase', 'cambio', 'cambio_ok', 'cambio_no'].includes(b.k) ? b.k : '';
+      const v = typeof b.v === 'string' ? b.v.replace(/[<>]/g, '').trim().slice(0, k === 'texto' ? 160 : k.startsWith('cambio') ? 80 : 40) : '';
       const id = typeof b.id === 'string' ? b.id.slice(0, 60) : '';
       if (!to || !k || !v || !id || to === uid) return json({ error: 'datos' }, 400);
       const n = (sql.exec('SELECT COUNT(*) AS n FROM m WHERE f = ? AND at > ?', uid, now - 60000).toArray()[0] as any).n;
       if (n >= 20) return json({ error: 'demasiados mensajes, espera un poco' }, 429);
       sql.exec('INSERT OR IGNORE INTO m (id, f, t, k, v, at) VALUES (?, ?, ?, ?, ?, ?)', id, uid, to, k, v, now);
-      this.notify(to, 'msgs', { title: this.nickOf(uid), body: k === 'sticker' ? 'Te ha enviado un sticker' : v, url: '#chat=' + uid, tag: 'dm' + uid.slice(-10), image: k === 'sticker' ? this.stickerImg(v) : undefined });
+      if (k === 'cambio') this.notify(to, 'msgs', { title: this.nickOf(uid), body: 'Te propone un cambio de stickers', url: '#album', tag: 'cambio' + uid.slice(-8), image: this.stickerImg(v.split('|')[0]) });
+      else if (k === 'cambio_ok') this.notify(to, 'msgs', { title: this.nickOf(uid), body: 'Ha aceptado tu cambio de stickers', url: '#album', tag: 'cambio' + uid.slice(-8) });
+      else if (k !== 'cambio_no') this.notify(to, 'msgs', { title: this.nickOf(uid), body: k === 'sticker' ? 'Te ha enviado un sticker' : v, url: '#chat=' + uid, tag: 'dm' + uid.slice(-10), image: k === 'sticker' ? this.stickerImg(v) : undefined });
       if (Math.random() < 0.02) sql.exec('DELETE FROM m WHERE at < ?', now - 30 * DAY);
       return json({ ok: true, at: now });
     }
@@ -257,6 +300,11 @@ export class Social extends DurableObject {
       const nombre = game === 'poker' ? 'póker' : game === 'parchis' ? 'parchís' : 'bingo';
       this.notify(to, 'retos', { title: `${this.nickOf(uid)} te invita a jugar al ${nombre}`, body: `${mesa.split('-').length > 2 ? 'Mesa privada' : 'Su mesa'} · entra cuando quieras`, url: '#mesa=' + mesa, tag: 'mesa' + uid.slice(-8) });
       return json({ ok: true, at: now });
+    }
+    if (req.method === 'GET' && path === '/war') {
+      const wk = String(url.searchParams.get('w') || '').slice(0, 10); const club = String(url.searchParams.get('c') || '').slice(0, 40);
+      if (!/^\d{4}-W\d{2}$/.test(wk) || !club) return json({ error: 'datos' }, 400);
+      return json({ wk, club, opp: this.warOpp(club, wk) });
     }
     if (req.method === 'GET' && path === '/players') {
       const now = Date.now();
