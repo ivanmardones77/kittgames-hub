@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="es" data-kgh-game="kitt-gancho">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>KITT GANCHO · KITTGAMES</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}canvas{display:block}</style>
+<script>/*KGH_BRIDGE*/</script></head>
+<body>
+<script>
+// KITT GANCHO — columpiate de gancho en gancho. MANTÉN para agarrarte al siguiente gancho, SUELTA en lo verde para salir disparado.
+// Simulación a paso fijo (1/120 s) con la semilla del hub: mismos ganchos, monedas y minas para todos.
+(function () {
+  var K = window.KGH, cv = K.canvas('#1B0F3B'), ctx = cv.ctx, W = cv.W, H = cv.H;
+  var STEP = 1 / 120, G = 820, PX = 120, LAVA = 560, R, st, P = K.particles();
+  var ac = null;
+  function tone(f0, f1, dur, type, vol, delay) {
+    if (K.opts.sound === false) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      var t = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.07, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.03);
+    } catch (e) {}
+  }
+  var SND = { hook: function () { tone(300, 520, 0.1, 'triangle', 0.07); }, rel: function (g) { tone(g ? 520 : 300, g ? 980 : 200, 0.14, 'triangle', 0.06); }, coin: function () { tone(1180, 1760, 0.08, 'triangle', 0.05); }, die: function () { tone(220, 40, 0.6, 'sawtooth', 0.07); } };
+  // ---------- mundo ----------
+  function genAnchor() {
+    var l = st.anchors[st.anchors.length - 1], d = Math.max(0, l.x) / 10, gap = Math.min(230, 120 + R() * 50 + d * 0.06);
+    var a = { x: l.x + gap, y: 70 + R() * 130 + Math.min(70, d * 0.04), i: st.anchors.length };
+    st.anchors.push(a);
+    // monedas siguiendo un arco entre este gancho y el anterior
+    if (R() < 0.7) { var n = 3, off = 40 + R() * 60; for (var k = 1; k <= n; k++) { var q = k / (n + 1); st.coins.push({ x: l.x + gap * q, y: Math.max(110, Math.min(430, (l.y + a.y) / 2 + 140 - Math.sin(q * Math.PI) * -off * 0.0)), got: 0 }); } }
+    if (d > 60 && R() < Math.min(0.5, 0.15 + d * 0.0006)) st.mines.push({ x: l.x + gap * (0.35 + R() * 0.3), y: 300 + R() * 130, ph: R() * 6.28 });
+  }
+  function reset() {
+    R = K.rng(K.seed);
+    st = { t: 0, acc: 0, alive: true, score: 0, p: { x: 0, y: 300, vx: 190, vy: -240 }, hook: null, L: 0, anchors: [{ x: 120, y: 120, i: 0 }], coins: [], mines: [], held: false, near: null, coinsN: 0, bonus: 0, swings: 0, chain: 0, maxChain: 0, dist: 0,
+      rel: 0, msg: null, msgT: 0, shake: 0, flash: 0, camX: -PX, trail: [], passMsg: 0, passed: 0, why: '', lastRel: -9, relGood: false };
+    for (var i = 0; i < 8; i++) genAnchor();
+  }
+  // ---------- control ----------
+  function pick() {
+    var p = st.p, best = null, bs = 1e9;
+    for (var i = 0; i < st.anchors.length; i++) {
+      var a = st.anchors[i], dx = a.x - p.x, dy = p.y - a.y; if (dx < -30 || dx > 300 || dy < 50) continue; var d = Math.hypot(dx, a.y - p.y); if (d > 340 || d < 70) continue;
+      var s = Math.abs(dx - 120) + Math.max(0, 40 - dy) * 2; if (s < bs) { bs = s; best = a; }
+    }
+    return best;
+  }
+  function hold() {
+    if (!st.alive || st.hook || !K.t0) return; K.input(); st.held = true; var a = pick(); if (!a) return; attach(a);
+  }
+  function attach(a) {
+    var p = st.p, dx = p.x - a.x, dy = p.y - a.y, L = Math.hypot(dx, dy); st.hook = a; st.L = L; var ux = dx / L, uy = dy / L, vr = p.vx * ux + p.vy * uy; if (vr > 0) { p.vx -= vr * ux; p.vy -= vr * uy; }
+    SND.hook(); st.swings++; st.attachT = st.t; P.burst(a.x, a.y - 0, '#FDE68A', 1, 0);
+    for (var i = 0; i < 6; i++) P.burst(a.x - st.camX, a.y, '#FDE68A', 1, 80);
+  }
+  function release() {
+    st.held = false; if (!st.hook) return; var p = st.p, a = st.hook; st.hook = null;
+    var good = p.x > a.x - 10 && p.vy < -20 && p.vx > 100;
+    if (good) { st.chain++; st.maxChain = Math.max(st.maxChain, st.chain); var bonus = 8 * Math.min(st.chain, 4); st.bonus += bonus; p.vx *= 1.06; p.vy -= 60; st.msg = '¡BUEN SALTO! ×' + st.chain; st.msgT = 0.7; }
+    else { st.chain = 0; if (p.vx < 60) { st.msg = ''; } }
+    SND.rel(good); st.lastRel = st.t; st.relGood = good;
+  }
+  addEventListener('pointerdown', function (e) { e.preventDefault(); hold(); });
+  addEventListener('pointerup', function () { if (st) { if (st.hook) release(); st.held = false; } });
+  addEventListener('pointercancel', function () { if (st) { if (st.hook) release(); st.held = false; } });
+  addEventListener('blur', function () { if (st) { if (st.hook) release(); st.held = false; } });
+  addEventListener('keydown', function (e) { if ((e.code === 'Space' || e.code === 'ArrowUp') && !e.repeat) { e.preventDefault(); hold(); } });
+  addEventListener('keyup', function (e) { if (e.code === 'Space' || e.code === 'ArrowUp') { if (st.hook) release(); st.held = false; } });
+  // ---------- simulación ----------
+  function sim(dt) {
+    st.t += dt; var t = st.t, p = st.p, a = st.hook;
+    if (!a && st.held) { var q = pick(); if (q) attach(q); a = st.hook; } // si sigues pulsando y aparece uno al alcance, te agarras
+    p.vy += G * dt;
+    if (a) {
+      var dx = p.x - a.x, dy = p.y - a.y, dist = Math.hypot(dx, dy) || 1;
+      st.L = Math.max(80, st.L - 45 * dt);
+      if (dy > 0 && p.vx > 0) p.vx += 120 * dt; // empujón al pasar por debajo
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      dx = p.x - a.x; dy = p.y - a.y; dist = Math.hypot(dx, dy) || 1;
+      if (dist > st.L) { var ux = dx / dist, uy = dy / dist; p.x = a.x + ux * st.L; p.y = a.y + uy * st.L; var vr = p.vx * ux + p.vy * uy; if (vr > 0) { p.vx -= vr * ux; p.vy -= vr * uy; } }
+      if (p.x - a.x > 150 && p.vy > 0) release(); // demasiado atrás: se suelta solo
+    } else { p.x += p.vx * dt; p.y += p.vy * dt; }
+    if (p.vx < 0 && !a) p.vx *= Math.exp(-0.5 * dt);
+    if (p.y < 28) { p.y = 28; if (p.vy < 0) p.vy = 0; }
+    var vmax = 1000; var sp = Math.hypot(p.vx, p.vy); if (sp > vmax) { p.vx *= vmax / sp; p.vy *= vmax / sp; }
+    while (st.anchors[st.anchors.length - 1].x < p.x + 700) genAnchor();
+    // monedas y minas
+    for (var i = 0; i < st.coins.length; i++) { var c = st.coins[i]; if (!c.got && Math.abs(c.x - p.x) < 20 && Math.abs(c.y - p.y) < 22) { c.got = 1; st.coinsN++; st.score += 25; SND.coin(); for (var k = 0; k < 6; k++) P.burst(c.x - st.camX, c.y, '#FDE68A', 1, 100); } }
+    for (var m = 0; m < st.mines.length; m++) { var mi = st.mines[m], my = mi.y + Math.sin(t * 2 + mi.ph) * 18; if (Math.hypot(mi.x - p.x, my - p.y) < 22) return die('¡UNA MINA!'); }
+    if (p.y > LAVA) return die('¡A LA LAVA!');
+    if (p.x < st.camX - 20) return die('¡TE QUEDASTE ATRÁS!');
+    st.dist = Math.max(st.dist, Math.floor(p.x / 10)); st.score = st.dist + st.coinsN * 25 + st.bonus;
+    K.track(t, p.x - st.camX, p.y, st.dist);
+    if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) K.score(st.score, t);
+    // limpiar
+    while (st.anchors.length > 3 && st.anchors[1].x < st.camX - 100) st.anchors.shift();
+    while (st.coins.length && st.coins[0].x < st.camX - 60) st.coins.shift(); while (st.mines.length && st.mines[0].x < st.camX - 60) st.mines.shift();
+  }
+  function die(why) {
+    if (!st.alive) return; st.alive = false; st.why = why; st.shake = 0.5; st.flash = 0.2; SND.die(); st.hook = null;
+    for (var i = 0; i < 24; i++) P.burst(st.p.x - st.camX, st.p.y, '#F97316', 1, 220);
+    K.track(st.t, st.p.x - st.camX, st.p.y, st.dist, true);
+    setTimeout(function () { K.end(st.score, { metros: st.dist, monedas: st.coinsN, columpios: st.swings, cadena: st.maxChain }); }, 1000);
+  }
+  // ---------- dibujo ----------
+  function head(x, y, size, rot, a) {
+    ctx.save(); ctx.globalAlpha = a == null ? 1 : a; ctx.translate(x, y); ctx.rotate(rot); var r = size / 2, face = K.img('portrait');
+    ctx.fillStyle = '#FFF6EC'; ctx.beginPath(); ctx.arc(0, 0, r + 3, 0, 7); ctx.fill(); ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.clip();
+    if (face) ctx.drawImage(face, -r, -r, size, size); else { ctx.fillStyle = K.pal.skin; ctx.fillRect(-r, -r, size, size); ctx.fillStyle = '#131210'; ctx.fillRect(-r * 0.4, -r * 0.1, 3, 4); ctx.fillRect(r * 0.3, -r * 0.1, 3, 4); }
+    ctx.restore(); ctx.strokeStyle = '#131210'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, r + 3, 0, 7); ctx.stroke(); ctx.restore();
+  }
+  var last = 0;
+  function frame(ts) {
+    var dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts;
+    if (st.alive) { st.acc += dt; while (st.acc >= STEP && st.alive) { sim(STEP); st.acc -= STEP; } }
+    draw(dt); requestAnimationFrame(frame);
+  }
+  function draw(dt) {
+    var p = st.p; var tx = p.x - PX; st.camX += (tx - st.camX) * Math.min(1, dt * 8); if (st.camX < tx - 60) st.camX = tx - 60;
+    cv.begin(); var cx = st.camX;
+    var sx = st.shake > 0 ? (Math.random() - 0.5) * 12 * st.shake : 0, sy = st.shake > 0 ? (Math.random() - 0.5) * 12 * st.shake : 0; st.shake = Math.max(0, st.shake - dt);
+    ctx.save(); ctx.translate(sx, sy);
+    var g0 = ctx.createLinearGradient(0, 0, 0, H); g0.addColorStop(0, '#1B0F3B'); g0.addColorStop(0.7, '#3B1457'); g0.addColorStop(1, '#6B1D3F'); ctx.fillStyle = g0; ctx.fillRect(0, 0, W, H);
+    // capas de paralaje (siluetas)
+    for (var L = 0; L < 2; L++) { var par = 0.15 + L * 0.2, base = 470 - L * 40; ctx.fillStyle = L ? 'rgba(30,10,56,.8)' : 'rgba(46,16,80,.7)'; ctx.beginPath(); ctx.moveTo(0, H);
+      for (var x = 0; x <= W + 40; x += 40) { var wx = x + cx * par; ctx.lineTo(x, base - 30 - Math.abs(Math.sin(wx * 0.013 + L)) * 70 - Math.abs(Math.sin(wx * 0.031)) * 25); } ctx.lineTo(W, H); ctx.fill(); }
+    // techo
+    ctx.fillStyle = '#2A1550'; ctx.fillRect(0, 0, W, 26); ctx.fillStyle = '#4C2A85'; ctx.fillRect(0, 22, W, 4);
+    // lava
+    var ly = LAVA - 12 + Math.sin(st.t * 3) * 3; ctx.fillStyle = '#F97316'; ctx.beginPath(); ctx.moveTo(0, H); for (var xx = 0; xx <= W; xx += 12) ctx.lineTo(xx, ly + Math.sin((xx + cx) * 0.06 + st.t * 4) * 5); ctx.lineTo(W, H); ctx.fill();
+    ctx.fillStyle = '#FDE68A'; ctx.globalAlpha = 0.7; ctx.fillRect(0, ly + 10, W, 3); ctx.globalAlpha = 1; if (Math.random() < 0.4) P.burst(Math.random() * W, ly, '#F97316', 1, 60);
+    // ganchos
+    var near = st.alive && !st.hook ? pick() : null;
+    st.anchors.forEach(function (a) { var sx0 = a.x - cx; if (sx0 < -30 || sx0 > W + 30) return; var isN = near === a, isH = st.hook === a;
+      ctx.strokeStyle = '#94A3B8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sx0, 24); ctx.lineTo(sx0, a.y); ctx.stroke();
+      ctx.fillStyle = isH ? '#FDE68A' : isN ? '#A3E635' : '#CBD5E1'; ctx.beginPath(); ctx.arc(sx0, a.y, isN || isH ? 11 : 8, 0, 7); ctx.fill(); ctx.strokeStyle = '#131210'; ctx.lineWidth = 3; ctx.stroke();
+      if (isN) { ctx.strokeStyle = 'rgba(163,230,53,' + (0.5 + 0.4 * Math.sin(st.t * 10)) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx0, a.y, 18 + Math.sin(st.t * 8) * 2, 0, 7); ctx.stroke(); } });
+    // monedas
+    st.coins.forEach(function (c) { if (c.got) return; var x = c.x - cx; if (x < -20 || x > W + 20) return; var w = Math.abs(Math.cos(st.t * 4 + c.x * 0.1)) * 8 + 3; ctx.fillStyle = '#FBBF24'; ctx.beginPath(); ctx.ellipse(x, c.y, w, 10, 0, 0, 7); ctx.fill(); ctx.strokeStyle = '#131210'; ctx.lineWidth = 2.5; ctx.stroke(); });
+    // minas
+    st.mines.forEach(function (m) { var x = m.x - cx; if (x < -30 || x > W + 30) return; var y = m.y + Math.sin(st.t * 2 + m.ph) * 18; ctx.save(); ctx.translate(x, y); ctx.rotate(st.t); ctx.fillStyle = '#1F2937'; ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); ctx.fill(); ctx.strokeStyle = '#EF4444'; ctx.lineWidth = 3; for (var k = 0; k < 8; k++) { var an = k * Math.PI / 4; ctx.beginPath(); ctx.moveTo(Math.cos(an) * 12, Math.sin(an) * 12); ctx.lineTo(Math.cos(an) * 19, Math.sin(an) * 19); ctx.stroke(); } ctx.fillStyle = '#EF4444'; ctx.beginPath(); ctx.arc(0, 0, 4 + Math.sin(st.t * 8) * 1.5, 0, 7); ctx.fill(); ctx.restore(); });
+    // fantasma
+    var gh = K.ghostAt(st.t); if (gh) { if (gh.done) K.ghostTag(ctx, Math.min(W - 40, gh.a), gh.b - 24, K.ghost.nick + ' ✖'); else { head(gh.a, gh.b, 22, 0, 0.45); K.ghostTag(ctx, gh.a, gh.b - 24, K.ghost.nick); } }
+    if (gh && !st.passed && st.alive && gh.c > 0 && st.dist > gh.c) { st.passed = 1; st.passMsg = 1.8; }
+    // cuerda y Kitt
+    var px = p.x - cx, py = p.y;
+    if (st.hook) { var a = st.hook, ax = a.x - cx; var good = p.x > a.x - 10 && p.vy < -20 && p.vx > 100; ctx.strokeStyle = good ? '#A3E635' : '#FFF6EC'; ctx.lineWidth = good ? 5 : 3.5; ctx.beginPath(); ctx.moveTo(ax, a.y); ctx.lineTo(px, py); ctx.stroke(); if (good) K.text(ctx, '¡SUELTA!', px, py - 34, 18, '#A3E635'); }
+    if (st.alive) { st.trail.push({ x: p.x, y: p.y }); if (st.trail.length > 16) st.trail.shift(); } ctx.lineCap = 'round';
+    for (var i = 1; i < st.trail.length; i++) { var q = i / st.trail.length; ctx.strokeStyle = 'rgba(165,243,252,' + q * 0.5 + ')'; ctx.lineWidth = 2 + q * 8; ctx.beginPath(); ctx.moveTo(st.trail[i - 1].x - cx, st.trail[i - 1].y); ctx.lineTo(st.trail[i].x - cx, st.trail[i].y); ctx.stroke(); }
+    if (st.alive) head(px, py, 30, st.hook ? Math.atan2(p.y - st.hook.y, p.x - st.hook.x) - Math.PI / 2 : st.t * 6 * (p.vx > 0 ? 1 : -1));
+    P.step(ctx, dt);
+    ctx.restore();
+    if (st.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + st.flash + ')'; ctx.fillRect(0, 0, W, H); st.flash = Math.max(0, st.flash - dt); }
+    K.drawPops(ctx, dt);
+    // HUD
+    K.text(ctx, String(st.score), W / 2, 60, 40, '#FFF6EC'); K.text(ctx, st.dist + ' m   ·   ' + st.coinsN + ' monedas', W / 2, 92, 13, '#C4B5FD');
+    if (st.chain > 1) K.text(ctx, 'CADENA ×' + st.chain, W / 2, 118, 16, '#FDE68A');
+    if (st.msgT > 0 && st.msg) { st.msgT -= dt; K.text(ctx, st.msg, W / 2, 150, 17, '#A3E635'); }
+    if (st.passMsg > 0) { st.passMsg -= dt; K.text(ctx, '¡HAS SUPERADO A ' + K.ghost.nick + '!', W / 2, 176, 14, '#0EA5B7'); }
+    if (!st.alive && st.why) K.text(ctx, st.why, W / 2, 300, 24, '#FDA4AF');
+    // botón
+    if (st.alive) { var h = !!st.hook; ctx.fillStyle = h ? 'rgba(163,230,53,.28)' : 'rgba(255,255,255,.16)'; ctx.fillRect(10, 586, W - 20, 46); ctx.strokeStyle = h ? '#A3E635' : '#FFF6EC'; ctx.lineWidth = 3; ctx.strokeRect(10, 586, W - 20, 46); K.text(ctx, h ? 'SUELTA cuando la cuerda se ponga verde' : 'MANTÉN para agarrarte al gancho verde', W / 2, 609, 13, h ? '#A3E635' : '#FFF6EC'); }
+    if (st.t < 5 && st.alive && !st.hook && st.swings === 0) K.text(ctx, '▲ PULSA YA ▲', W / 2, 260, 22, '#FDE68A');
+    cv.end();
+  }
+  reset();
+  requestAnimationFrame(function (ts) { last = ts; draw(0); }); K.redraw = function () { draw(0); };
+  K.onStart(function () { reset(); requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); }); });
+  window.__gancho = { state: function () { return st; }, pick: pick, hold: hold, release: function () { if (st.hook) release(); st.held = false; } };
+})();
+</script>
+</body></html>

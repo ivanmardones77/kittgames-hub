@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="es" data-kgh-game="kitt-beat">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>KITT BEAT · KITTGAMES</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}canvas{display:block}</style>
+<script>/*KGH_BRIDGE*/</script></head>
+<body>
+<script>
+// KITT BEAT — ritmo a cuatro columnas. Toca la columna cuando la nota cruza la línea.
+// Simulación a paso fijo (1/120 s) con la semilla del hub: misma semilla = mismas notas. Efectos con Math.random (no tocan la partida).
+(function () {
+  var K = window.KGH, cv = K.canvas('#14082E'), ctx = cv.ctx, W = cv.W, H = cv.H;
+  var STEP = 1 / 120, LANES = 4, LW = W / LANES, HITY = 520, FALL = 1.5, PERF = 0.07, GOOD = 0.15, R, st, P = K.particles();
+  var LC = ['#F97316', '#22D3EE', '#A3E635', '#F472B6'], NOTE = [392, 440, 523, 587, 659, 784]; // pentatónica
+  var ac = null;
+  function tone(f0, f1, dur, type, vol, delay) {
+    if (K.opts.sound === false) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      var t = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.07, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.03);
+    } catch (e) {}
+  }
+  function bpmAt(t) { return Math.min(168, 96 + t * 0.4); }
+  function reset() {
+    R = K.rng(K.seed);
+    st = { t: 0, acc: 0, alive: true, score: 0, combo: 0, maxCombo: 0, perf: 0, good: 0, miss: 0, energy: 100, notes: [], gT: 2.2, lastLane: -1, rep: 0,
+      fx: [], pad: [0, 0, 0, 0], beat: 0, shake: 0, flash: 0, msg: null, passMsg: 0, passed: 0, hit: 0 };
+  }
+  function mult() { return Math.min(4, 1 + Math.floor(st.combo / 10)); }
+  function gen(upto) {
+    while (st.gT < upto) {
+      var step = 60 / bpmAt(st.gT), r = R();
+      if (r < 0.14) { st.gT += step; continue; } // silencio
+      var l = Math.floor(R() * LANES); if (l === st.lastLane && st.rep >= 2) l = (l + 1 + Math.floor(R() * 3)) % LANES;
+      st.rep = l === st.lastLane ? st.rep + 1 : 1; st.lastLane = l;
+      st.notes.push({ l: l, t: st.gT, done: 0, f: NOTE[Math.floor(R() * NOTE.length)] });
+      if (r > 0.82 && st.gT > 14) { var l2 = (l + 1 + Math.floor(R() * 3)) % LANES; st.notes.push({ l: l2, t: st.gT, done: 0, f: NOTE[Math.floor(R() * NOTE.length)] }); }
+      if (r > 0.62 && r <= 0.82) { st.gT += step / 2; var l3 = (l + (R() < 0.5 ? 1 : 3)) % LANES; st.notes.push({ l: l3, t: st.gT, done: 0, f: NOTE[Math.floor(R() * NOTE.length)] }); st.gT += step / 2; }
+      else st.gT += step;
+    }
+  }
+  // ---------- control ----------
+  function now() { return st.t + st.acc; }
+  function press(l) {
+    if (!st || !st.alive || !K.t0) return; K.input();
+    var t = now(), best = null, bd = 9;
+    for (var i = 0; i < st.notes.length; i++) { var n = st.notes[i]; if (n.l !== l || n.done) continue; var d = Math.abs(n.t - t); if (d < bd) { bd = d; best = n; } }
+    st.pad[l] = 1;
+    if (best && bd <= GOOD) {
+      best.done = bd <= PERF ? 2 : 1; st.combo++; st.maxCombo = Math.max(st.maxCombo, st.combo);
+      var pts = (best.done === 2 ? 100 : 50) * mult(); st.score += pts; st.hit++;
+      if (best.done === 2) st.perf++; else st.good++;
+      st.energy = Math.min(100, st.energy + (best.done === 2 ? 3 : 1.5));
+      tone(best.f, best.f * 1.01, 0.22, 'triangle', 0.09); if (best.done === 2) tone(best.f * 2, best.f * 2, 0.14, 'sine', 0.035);
+      st.msg = { t: 0.45, s: best.done === 2 ? 'PERFECTO' : 'BIEN', c: best.done === 2 ? '#FDE68A' : '#A5F3FC' };
+      for (var k = 0; k < 10; k++) st.fx.push({ x: l * LW + LW / 2, y: HITY, vx: (Math.random() - 0.5) * 260, vy: -Math.random() * 280, life: 0.5, t: 0, c: LC[l] });
+      if (st.combo > 0 && st.combo % 10 === 0) { st.flash = 0.18; K.pop('art.ui_combo', W / 2, 200, 190); tone(880, 1320, 0.2, 'square', 0.04); }
+      K.score(st.score, st.t);
+    } else if (!best || bd > 0.32) { // pulsar en vacío
+      st.combo = 0; st.energy -= 3; tone(150, 110, 0.1, 'square', 0.03); st.msg = { t: 0.3, s: '', c: '#fff' }; check();
+    }
+  }
+  function onPointer(e) { e.preventDefault(); var p = cv.toLocal(e.clientX, e.clientY); press(Math.max(0, Math.min(LANES - 1, Math.floor(p.x / LW)))); }
+  addEventListener('pointerdown', onPointer);
+  var KEYS = { KeyD: 0, KeyF: 1, KeyJ: 2, KeyK: 3, ArrowLeft: 0, ArrowDown: 1, ArrowUp: 2, ArrowRight: 3, Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 };
+  addEventListener('keydown', function (e) { if (!e.repeat && KEYS[e.code] != null) press(KEYS[e.code]); });
+  function check() { if (st.energy <= 0 && st.alive) die(); }
+  function die() {
+    st.alive = false; st.energy = 0; st.shake = 0.5; tone(200, 40, 0.6, 'sawtooth', 0.06);
+    K.track(st.t, st.score, st.combo, 0, true);
+    setTimeout(function () { K.end(st.score, { perfectos: st.perf, buenos: st.good, fallos: st.miss, combo: st.maxCombo }); }, 1000);
+  }
+  // ---------- simulación ----------
+  function sim(dt) {
+    st.t += dt; var t = st.t; gen(t + FALL + 0.5);
+    var b = 60 / bpmAt(t); var nb = Math.floor(t / b); if (nb !== st.beat) { st.beat = nb; st.bump = 1; if (nb % 4 === 0) tone(90, 50, 0.12, 'sine', 0.07); }
+    for (var i = 0; i < st.notes.length; i++) {
+      var n = st.notes[i]; if (n.done || t - n.t <= GOOD) continue;
+      n.done = -1; st.miss++; st.combo = 0; st.energy -= 12; st.msg = { t: 0.5, s: 'FALLO', c: '#FDA4AF' }; st.shake = Math.max(st.shake, 0.18); tone(130, 90, 0.18, 'sawtooth', 0.04); check(); if (!st.alive) return;
+    }
+    while (st.notes.length && st.notes[0].done && t - st.notes[0].t > 0.6) st.notes.shift();
+    K.track(t, st.score, st.combo, st.hit);
+    if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) K.score(st.score, t);
+  }
+  // ---------- dibujo ----------
+  function head(x, y, size, a, rot) {
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y); ctx.rotate(rot || 0); var r = size / 2, face = K.img('portrait');
+    ctx.fillStyle = '#FFF6EC'; ctx.beginPath(); ctx.arc(0, 0, r + 3, 0, 7); ctx.fill();
+    ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.clip();
+    if (face) ctx.drawImage(face, -r, -r, size, size); else { ctx.fillStyle = K.pal.skin; ctx.fillRect(-r, -r, size, size); ctx.fillStyle = '#131210'; ctx.fillRect(-r * 0.4, -r * 0.1, 3, 4); ctx.fillRect(r * 0.3, -r * 0.1, 3, 4); }
+    ctx.restore(); ctx.strokeStyle = '#131210'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, r + 3, 0, 7); ctx.stroke(); ctx.restore();
+  }
+  var last = 0;
+  function frame(ts) {
+    var dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts;
+    if (st.alive) { st.acc += dt; while (st.acc >= STEP && st.alive) { sim(STEP); st.acc -= STEP; } }
+    draw(dt); requestAnimationFrame(frame);
+  }
+  function draw(dt) {
+    var t = now(); cv.begin();
+    var sx = st.shake > 0 ? (Math.random() - 0.5) * 12 * st.shake : 0, sy = st.shake > 0 ? (Math.random() - 0.5) * 12 * st.shake : 0; st.shake = Math.max(0, st.shake - dt);
+    ctx.save(); ctx.translate(sx, sy);
+    var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1E0B4A'); g.addColorStop(1, '#0B0420'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    st.bump = Math.max(0, (st.bump || 0) - dt * 4);
+    // columnas
+    for (var l = 0; l < LANES; l++) {
+      ctx.fillStyle = 'rgba(255,255,255,' + (l % 2 ? 0.035 : 0.07) + ')'; ctx.fillRect(l * LW, 0, LW, H);
+      st.pad[l] = Math.max(0, st.pad[l] - dt * 5);
+      var pg = ctx.createLinearGradient(0, HITY - 120, 0, HITY + 20); pg.addColorStop(0, 'rgba(255,255,255,0)'); pg.addColorStop(1, LC[l]); ctx.globalAlpha = 0.12 + st.pad[l] * 0.55; ctx.fillStyle = pg; ctx.fillRect(l * LW, HITY - 120, LW, 140); ctx.globalAlpha = 1;
+      ctx.strokeStyle = 'rgba(255,255,255,.1)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(l * LW, 0); ctx.lineTo(l * LW, H); ctx.stroke();
+    }
+    // línea y botones
+    for (var l2 = 0; l2 < LANES; l2++) {
+      var cx = l2 * LW + LW / 2, rr = 30 + st.pad[l2] * 6 + st.bump * 2;
+      ctx.fillStyle = 'rgba(19,18,16,.7)'; ctx.beginPath(); ctx.arc(cx, HITY, rr, 0, 7); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = LC[l2]; ctx.stroke();
+      ctx.fillStyle = LC[l2]; ctx.globalAlpha = 0.25 + st.pad[l2] * 0.5; ctx.beginPath(); ctx.arc(cx, HITY, rr - 6, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+    }
+    // zona táctil inferior
+    for (var l3 = 0; l3 < LANES; l3++) { ctx.fillStyle = LC[l3]; ctx.globalAlpha = 0.16 + st.pad[l3] * 0.4; ctx.fillRect(l3 * LW + 4, 574, LW - 8, 56); ctx.globalAlpha = 1; K.text(ctx, 'TOCA', l3 * LW + LW / 2, 602, 14, '#FFF6EC'); }
+    // notas
+    st.notes.forEach(function (n) {
+      if (n.done > 0) return; var y = HITY - (n.t - t) / FALL * HITY; if (y < -40 || y > H + 40) return;
+      var cx = n.l * LW + LW / 2, a = n.done < 0 ? 0.3 : 1;
+      ctx.globalAlpha = a; ctx.fillStyle = LC[n.l]; ctx.beginPath(); ctx.arc(cx, y, 26, 0, 7); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#131210'; ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(cx - 8, y - 9, 7, 0, 7); ctx.fill();
+      if (n.done === 0 && y > 60) head(cx, y, 28, 0.95, 0);
+      ctx.globalAlpha = 1;
+    });
+    // partículas
+    for (var i = st.fx.length - 1; i >= 0; i--) { var p = st.fx[i]; p.t += dt; if (p.t > p.life) { st.fx.splice(i, 1); continue; } p.vy += 600 * dt; p.x += p.vx * dt; p.y += p.vy * dt; ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.c; ctx.fillRect(p.x - 3, p.y - 3, 6, 6); } ctx.globalAlpha = 1;
+    // Kitt bailando
+    var hy = 150 + Math.sin(t * 6.283 * bpmAt(t) / 120) * 8;
+    head(W / 2, hy, 64 + st.bump * 8, 1, Math.sin(t * 6.283 * bpmAt(t) / 240) * 0.3);
+    // energía
+    ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(20, 16, W - 40, 12); var ec = st.energy > 50 ? '#A3E635' : st.energy > 25 ? '#FDE68A' : '#F87171'; ctx.fillStyle = ec; ctx.fillRect(20, 16, (W - 40) * Math.max(0, st.energy) / 100, 12);
+    ctx.strokeStyle = '#131210'; ctx.lineWidth = 2; ctx.strokeRect(20, 16, W - 40, 12);
+    // fantasma: su puntuación a este mismo instante
+    var gh = K.ghostAt(st.t);
+    if (gh) K.text(ctx, K.ghost.nick + ' ' + Math.round(gh.a), W / 2, 244, 12, '#0EA5B7');
+    if (gh && !st.passed && st.alive && st.score > gh.a && gh.a > 0) { st.passed = 1; st.passMsg = 1.8; }
+    ctx.restore();
+    if (st.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + st.flash + ')'; ctx.fillRect(0, 0, W, H); st.flash = Math.max(0, st.flash - dt); }
+    K.drawPops(ctx, dt);
+    // HUD
+    K.text(ctx, String(st.score), W / 2, 62, 40, '#FFF6EC');
+    if (st.combo > 1) K.text(ctx, 'COMBO ' + st.combo + (mult() > 1 ? '  ×' + mult() : ''), W / 2, 96, 17, '#FDE68A');
+    if (st.msg && st.msg.s) { st.msg.t -= dt; if (st.msg.t > 0) K.text(ctx, st.msg.s, W / 2, 330, 22 + st.msg.t * 10, st.msg.c); }
+    if (st.passMsg > 0) { st.passMsg -= dt; K.text(ctx, '¡HAS SUPERADO A ' + K.ghost.nick + '!', W / 2, 270, 16, '#0EA5B7'); }
+    if (st.t < 4.5 && st.alive) K.text(ctx, 'TOCA LA COLUMNA CUANDO LA NOTA LLEGUE AL CÍRCULO', W / 2, 400, 12, '#FFF6EC');
+    cv.end();
+  }
+  reset();
+  requestAnimationFrame(function (ts) { last = ts; draw(0); }); K.redraw = function () { draw(0); };
+  K.onStart(function () { reset(); requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); }); });
+  window.__beat = { state: function () { return st; }, press: press, now: now };
+})();
+</script>
+</body></html>
