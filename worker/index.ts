@@ -1,5 +1,5 @@
 // Servidor de KITTGAMES HUB en Cloudflare: sirve el hub compilado (dist) y las mesas online.
-//   /ws/mesa/<juego>-<n>        WebSocket de la mesa (póker-1..3, parchis-1)
+//   /ws/mesa/<juego>-<n>[-<id>] WebSocket de la mesa (poker-1..3, parchis-1, bingo-1..3; con -<id>, mesa privada)
 //   /api/mesa/<juego>-<n>/info  cuántos jugadores hay (para el lobby)
 //   /api/social/...             perfiles, comunidad y amigos por código (ver social.ts)
 //   /ws/sala/cola · d-<id> · plaza-<n>   duelos en directo y plaza del lobby (ver sala.ts)
@@ -8,7 +8,7 @@ export { Social } from './social';
 export { Sala } from './sala';
 
 interface Env { ASSETS: { fetch(r: Request): Promise<Response> }; MESA: any; SOCIAL: any; SALA: any }
-const MESA_RE = /^\/(ws|api)\/mesa\/((?:poker|parchis)-[1-9])(\/info)?$/;
+const MESA_RE = /^\/(ws|api)\/mesa\/((?:poker|parchis|bingo)-[1-9](?:-[a-z0-9]{6,24})?)(\/info)?$/;
 const SALA_RE = /^\/(ws|api)\/sala\/(cola|d-[a-z0-9]{6,24}|plaza-[1-9])(\/info)?$/;
 
 export default {

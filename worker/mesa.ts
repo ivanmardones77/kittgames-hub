@@ -1,4 +1,4 @@
-// Una mesa de casino online = un Durable Object. Es el árbitro: reparte, tira los dados de los bots, valida cada
+// Una mesa de casino online = un Durable Object (póker, parchís y bingo; las privadas llevan un id: poker-2-<id>). Es el árbitro: reparte, tira los dados de los bots, valida cada
 // jugada y manda a cada jugador lo que puede ver (en el póker, solo sus cartas). Los asientos libres son bots.
 // Conexión por WebSocket con hibernación: si nadie habla, la mesa duerme y no gasta.
 import { DurableObject } from 'cloudflare:workers';
@@ -6,10 +6,11 @@ import type { Engine, SeatInfo } from '../src/casino/engine';
 import { holdemEngine } from '../src/casino/holdem';
 import { PARCHIS } from '../src/casino/parchis-engine';
 import { CASINO_BOTS } from '../src/casino/casino-bots';
+import { bingoEngine } from '../src/casino/bingo-engine';
 
 type Who = { uid: string; nick: string; dna: unknown; at: number };
-const SEATS = 4;
 const POKER_STAKES = [20, 100, 400];
+const BINGO_PRICES = [20, 50, 100];
 const str = (v: unknown, n: number) => (typeof v === 'string' ? v.replace(/[<>]/g, '').slice(0, n) : '');
 const cleanDna = (d: unknown) => {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return null;
@@ -31,6 +32,7 @@ export class Mesa extends DurableObject {
     const [g, n] = this.name.split('-');
     if (g === 'poker') return holdemEngine(POKER_STAKES[Number(n) - 1] || 20);
     if (g === 'parchis') return PARCHIS;
+    if (g === 'bingo') return bingoEngine(BINGO_PRICES[Number(n) - 1] || 20);
     return null;
   }
 
@@ -52,6 +54,7 @@ export class Mesa extends DurableObject {
   }
 
   plan(prev: SeatInfo[] | null): SeatInfo[] {
+    const SEATS = (this.engine() as any)?.seatCount || 4;
     const hs = this.who().slice(0, SEATS);
     const out: SeatInfo[] = prev ? prev.slice() : [];
     const freeBot = () => CASINO_BOTS.find((b) => !out.some((s) => s.uid === b.uid)) || CASINO_BOTS[0];

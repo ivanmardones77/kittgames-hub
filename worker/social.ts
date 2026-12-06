@@ -10,6 +10,7 @@
 //   POST /api/social/ghost           { uid, key, g, seed, d }  guarda el fantasma de una partida (récords y retos)
 //   GET  /api/social/ghost?u=&g=&s=  fantasma de un jugador en ese juego y semilla
 //   POST /api/social/duel            { uid, key, to, room, game }  invita a un amigo a un duelo en directo (mensaje + aviso)
+//   POST /api/social/mesa            { uid, key, to, mesa }        invita a un amigo a tu mesa de póker, parchís o bingo
 // Avisos (Web Push) que salen solos: mensajes, retos recibidos y respondidos, amigos nuevos, récords superados y chat del club.
 import { DurableObject } from 'cloudflare:workers';
 import { friendCode, parseCode } from '../src/lib/friends';
@@ -239,6 +240,22 @@ export class Social extends DurableObject {
       if (n >= 6) return json({ error: 'espera un poco' }, 429);
       sql.exec('INSERT OR IGNORE INTO m (id, f, t, k, v, at) VALUES (?, ?, ?, ?, ?, ?)', 'du_' + room, uid, to, 'duelo', room + '|' + g, now);
       this.notify(to, 'retos', { title: `${this.nickOf(uid)} te reta a un duelo en directo`, body: `${gname(g)} · ahora mismo. ¡Entra antes de 2 minutos!`, url: '#duelo=' + room + ':' + g, tag: 'duelo' + uid.slice(-8) });
+      return json({ ok: true, at: now });
+    }
+    if (req.method === 'POST' && path === '/mesa') {
+      const txt = await req.text(); if (txt.length > 2000) return json({ error: 'demasiado grande' }, 413);
+      let b: any; try { b = JSON.parse(txt); } catch { return json({ error: 'json' }, 400); }
+      const uid = await this.auth(b); if (!uid) return json({ error: 'clave' }, 403);
+      const to = typeof b.to === 'string' ? b.to.slice(0, 80) : '';
+      const mesa = typeof b.mesa === 'string' && /^(poker|parchis|bingo)-[1-9](-[a-z0-9]{6,24})?$/.test(b.mesa) ? b.mesa : '';
+      if (!to || !mesa || to === uid) return json({ error: 'datos' }, 400);
+      const now = Date.now();
+      const n = (sql.exec("SELECT COUNT(*) AS n FROM m WHERE f = ? AND k = 'mesa' AND at > ?", uid, now - 60000).toArray()[0] as any).n;
+      if (n >= 12) return json({ error: 'espera un poco' }, 429);
+      const game = mesa.split('-')[0];
+      sql.exec('INSERT OR REPLACE INTO m (id, f, t, k, v, at) VALUES (?, ?, ?, ?, ?, ?)', 'me_' + (mesa + '_' + to).slice(0, 52), uid, to, 'mesa', game + '|' + mesa, now);
+      const nombre = game === 'poker' ? 'póker' : game === 'parchis' ? 'parchís' : 'bingo';
+      this.notify(to, 'retos', { title: `${this.nickOf(uid)} te invita a jugar al ${nombre}`, body: `${mesa.split('-').length > 2 ? 'Mesa privada' : 'Su mesa'} · entra cuando quieras`, url: '#mesa=' + mesa, tag: 'mesa' + uid.slice(-8) });
       return json({ ok: true, at: now });
     }
     if (req.method === 'GET' && path === '/players') {
