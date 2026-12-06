@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Search, Lock, Trophy, Swords, Ticket, Target, Radio, ChevronRight } from 'lucide-react';
 import { useStore, isUnlocked, challengeViews, leagueBoard, activeTournaments, tournamentBoard, allPlayers, passTier, friendsOf, friendsBoard, isActive, bigRival, unreadFrom, unreadTotal, allMsgs } from '../lib/store';
-import { UserPlus } from 'lucide-react';
+import { UserPlus, Zap, MapPin } from 'lucide-react';
+import { openDuelSheet } from '../lib/duel';
 import { GAMES, GameDef, GAME } from '../lib/games';
 import { Cover } from '../components/Cover';
 import { Ico } from '../components/Ico';
@@ -132,6 +133,22 @@ export function Home({ go, openGame }: { go: (n: Nav) => void; openGame: (id: st
       </button>)}
     </div>
 
+    {/* En directo: duelo y plaza */}
+    <div className="grid grid-cols-2 gap-2 mb-4">
+      <button onClick={() => openDuelSheet()} className="brut hard lift p-3 text-left text-white relative overflow-hidden" style={{ background: 'linear-gradient(135deg,#E5391B 0%,#F97316 100%)' }}>
+        <Zap size={26} className="absolute right-2 top-2 opacity-90" />
+        <div className="mono text-[9px] opacity-90">EN DIRECTO</div>
+        <div className="font-display font-black uppercase text-[19px] leading-[0.95] mt-0.5">Duelo<br />relámpago</div>
+        <div className="mono text-[10px] mt-1.5 opacity-95">Entrada 50 · gana 100</div>
+      </button>
+      <button onClick={() => go({ s: 'plaza' })} className="brut hard lift p-3 text-left text-white relative overflow-hidden" style={{ background: 'linear-gradient(135deg,#0EA5B7 0%,#1F6B45 100%)' }}>
+        <MapPin size={26} className="absolute right-2 top-2 opacity-90" />
+        <div className="mono text-[9px] opacity-90">EN DIRECTO</div>
+        <div className="font-display font-black uppercase text-[19px] leading-[0.95] mt-0.5">La<br />plaza</div>
+        <div className="mono text-[10px] mt-1.5 opacity-95">Pasea, saluda y reta</div>
+      </button>
+    </div>
+
     {/* Amigos y rivales (en pantallas anchas va en la columna izquierda) */}
     <div className="lg:hidden"><FriendsStrip go={go} /></div>
 
@@ -204,7 +221,7 @@ function FriendsStrip({ go }: { go: (n: Nav) => void }) {
   const toPlay = chals.filter((c) => c.status === 'toplay' && c.rival && ids.has(c.rival.uid));
   const sorted = [...friends].sort((a, b) => (unreadBy[b.uid] || 0) - (unreadBy[a.uid] || 0) || Number(act.has(b.uid)) - Number(act.has(a.uid)));
   const fromNick = lastIn ? friends.find((f) => f.uid === lastIn.from)?.nick : '';
-  const line = unread && fromNick ? `${unread === 1 ? 'Mensaje nuevo' : `${unread} mensajes nuevos`} · ${fromNick}: ${lastIn!.k === 'sticker' ? 'sticker' : lastIn!.v}`
+  const line = unread && fromNick ? `${unread === 1 ? 'Mensaje nuevo' : `${unread} mensajes nuevos`} · ${fromNick}: ${lastIn!.k === 'sticker' ? 'sticker' : lastIn!.k === 'duelo' ? 'te reta a un duelo' : lastIn!.v}`
     : toPlay.length ? `Te toca contra ${toPlay[0].rival!.nick}${toPlay.length > 1 ? ` y ${toPlay.length - 1} más` : ''}`
     : rival ? `Tu gran rival: ${rival.p.nick} (${rival.h.w}-${rival.h.l})`
     : friends.length ? `Vas ${pos}º de ${friends.length + 1} en la liga entre amigos` : 'Añade amigos con un código y retaos';

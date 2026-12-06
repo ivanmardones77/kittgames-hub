@@ -1,7 +1,8 @@
 // AMIGOS Y RIVALES: tu ficha, tu código para compartir, pegar el de un amigo, la lista con quién está activo,
 // el cara a cara de retos con cada uno, el ranking entre amigos y tu gran rival.
 import React, { useEffect, useMemo, useState } from 'react';
-import { Copy, Share2, ClipboardPaste, UserPlus, Swords, Check, ChevronRight, Crown, UserMinus, MessageCircle, Send, Bell, Smile } from 'lucide-react';
+import { Copy, Share2, ClipboardPaste, UserPlus, Swords, Check, ChevronRight, Crown, UserMinus, MessageCircle, Send, Bell, Smile, Zap } from 'lucide-react';
+import { openDuelSheet, acceptInvite, inviteSeen, INVITE_MS } from '../lib/duel';
 import { useStore, friendsOf, myCode, headToHead, findByCode, addFriend, removeFriend, isActive, friendsBoard, bigRival, allPlayers, isFriend, challengeViews, toast, ChalView, FriendMetric, messagesWith, unreadFrom, unreadTotal, openChat, sendMessage, notifPermission, enableNotifications, avisos, playerById, tickNow } from '../lib/store';
 import { FRASES } from '../lib/model';
 import { PublicProfile } from '../lib/model';
@@ -101,13 +102,20 @@ function ChatSheet({ uid, onClose, onRetar }: { uid: string | null; onClose: () 
       <div className="flex items-center gap-3 px-4 py-2 border-b-2 border-line">
         <div className="relative"><Avatar dna={f.dna} size={40} /><span className={cx('absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#131210]', active ? 'bg-[#22C55E]' : 'bg-[#9CA3AF]')} /></div>
         <div className="flex-1 min-w-0"><div className="mono text-[10px] text-ink2 mb-0.5">{active ? 'ACTIVO AHORA' : 'LO LEERÁ AL ENTRAR'}</div><H2HChip uid={f.uid} /></div>
+        {!f.bot && <Btn kind="ghost" className="!min-h-[36px] !px-2.5 !text-[12px]" onClick={() => { onClose(); openDuelSheet({ uid: f.uid, nick: f.nick, dna: f.dna, level: f.level }); }}><Zap size={14} />Duelo</Btn>}
         <Btn kind="ghost" className="!min-h-[36px] !px-2.5 !text-[12px]" onClick={() => onRetar(f)}><Swords size={14} />Retar</Btn>
       </div>
       <div ref={list} className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-2">
         {msgs.length === 0 && <div className="m-auto text-center font-serif text-ink2 text-[14px] max-w-[260px]">Aún no os habéis escrito. Mándale un sticker o una frase para empezar.</div>}
         {msgs.map((m) => { const mine = m.from === me.uid; return <div key={m.id} className={cx('flex items-end gap-2', mine ? 'justify-end' : 'justify-start')}>
           {!mine && <Avatar dna={f.dna} size={26} />}
-          {m.k === 'sticker'
+          {m.k === 'duelo'
+            ? (() => { const [room, gid] = m.v.split('|'); const fresh = Date.now() - m.at < INVITE_MS && !mine && !inviteSeen(room); return <div className="brut bg-[#131210] text-[#FFF6EC] px-3 py-2 rounded-2xl max-w-[80%]">
+                <div className="mono text-[9px] text-[#F5C542] flex items-center gap-1"><Zap size={11} />DUELO EN DIRECTO</div>
+                <div className="font-display font-black uppercase text-[14px] leading-tight">{mine ? 'Has retado' : 'Te reta'} · {GAME[gid]?.name || 'juego'}</div>
+                {fresh ? <button onClick={() => { onClose(); acceptInvite(room, gid, { uid: f.uid, nick: f.nick, dna: f.dna, level: f.level }); }} className="mt-1.5 mono text-[11px] bg-accent text-accentInk px-2 py-1 border-2 border-[#FFF6EC]">Entrar al duelo</button> : <div className="mono text-[9px] opacity-70 mt-0.5">{mine ? 'Invitación enviada' : 'Caducado'} · {hora(m.at)}</div>}
+              </div>; })()
+            : m.k === 'sticker'
             ? <div className="flex flex-col items-center"><Sticker id={m.v} size={84} /><span className="mono text-[8px] text-ink2">{hora(m.at)}</span></div>
             : <div className={cx('max-w-[75%] px-3 py-2 rounded-2xl brut', mine ? 'bg-accent text-accentInk rounded-br-sm' : 'bg-card rounded-bl-sm')}>
                 <div className={cx('break-words', m.k === 'frase' ? 'font-display font-black' : 'font-serif text-[15px]')}>{m.v}</div>
@@ -212,8 +220,9 @@ function FriendRow({ f, now, go, onRetar }: { f: PublicProfile; now: number; go:
     <button onClick={() => go({ s: 'jugador', p: { uid: f.uid } })} className="flex-1 min-w-0 text-left">
       <div className="font-display font-black truncate leading-tight">{f.nick}{f.bot && <BotTag />}</div>
       <div className="mono text-[10px] text-ink2 mb-1 truncate">{active ? <span className="text-[#16A34A]">● Activo</span> : ago(now, f.updatedAt || 0)} · Nv {f.level}</div>
-      {unread > 0 && last ? <div className={cx('font-serif text-[13px] truncate font-bold')}>{last.k === 'sticker' ? 'Te ha enviado un sticker' : last.v}</div> : <H2HChip uid={f.uid} />}
+      {unread > 0 && last ? <div className={cx('font-serif text-[13px] truncate font-bold')}>{last.k === 'sticker' ? 'Te ha enviado un sticker' : last.k === 'duelo' ? 'Te reta a un duelo en directo' : last.v}</div> : <H2HChip uid={f.uid} />}
     </button>
+    {!f.bot && <button onClick={() => openDuelSheet({ uid: f.uid, nick: f.nick, dna: f.dna, level: f.level })} aria-label={`Duelo en directo contra ${f.nick}`} className="w-11 h-11 brut bg-[#F97316] text-white flex items-center justify-center shrink-0 lift"><Zap size={19} /></button>}
     <button onClick={() => openChat(f.uid)} aria-label={`Escribir a ${f.nick}`} className="relative w-11 h-11 brut bg-card flex items-center justify-center shrink-0 lift"><MessageCircle size={19} />{unread > 0 && <span className="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 rounded-full bg-accent text-accentInk mono text-[10px] flex items-center justify-center border-2 border-[#131210]">{unread}</span>}</button>
     <Btn onClick={onRetar} className="!px-2.5 shrink-0" title={`Retar a ${f.nick}`}><Swords size={16} /><span className="hidden sm:inline">Retar</span></Btn>
     <button onClick={() => setMenu(!menu)} aria-label="Más opciones" className="w-6 h-10 -ml-1 flex items-center justify-center text-ink2 shrink-0"><ChevronRight size={16} className={cx('transition-transform', menu && 'rotate-90')} /></button>
