@@ -45,6 +45,10 @@ async function gameArt(game: string): Promise<Record<string, unknown>> {
     case 'bloques-kitt': return { bg: BG_BLOQUES, ...pick(['bl_', 'ui_combo']) };
     case 'orbita-kitt': return pick(['orb_', 'ui_combo']);
     case 'kitt-surf': return pick(['surf_', 'ui_perfecto']);
+    case 'kitt-beat': return pick(['bt_', 'ui_combo']);
+    case 'mini-golf-kitt': return pick(['gl_']);
+    case 'serpiente-kitt': return pick(['sn_']);
+    case 'kitt-gancho': return pick(['gh_']);
   }
   return {};
 }
