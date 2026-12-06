@@ -23,7 +23,7 @@ export function AskPush() {
   return <Sheet open={open} onClose={avisos.later} title="¿Te avisamos?">
     <div className="flex items-start gap-3 mb-4">
       <div className="w-12 h-12 brut bg-accent text-accentInk flex items-center justify-center shrink-0"><Bell size={24} /></div>
-      <p className="font-serif text-[15px]">Te avisamos aunque no estés jugando cuando un amigo te escriba, te rete, conteste tu reto o supere tu récord.</p>
+      <p className="font-serif text-[15px]">Te avisamos aunque no estés jugando cuando un amigo te escriba, te rete, conteste tu reto, supere tu récord o hablen en tu club.</p>
     </div>
     {sup === 'ios-install' ? <IOSHelp /> : <Btn className="w-full !min-h-[52px]" disabled={busy} onClick={async () => { setBusy(true); await avisos.enable(); setBusy(false); avisos.later(); }}><Bell size={18} />Sí, avísame</Btn>}
     <button onClick={avisos.later} className="w-full mt-3 mono text-[12px] text-ink2 py-2">Ahora no</button>
@@ -35,6 +35,7 @@ const LABELS: [keyof PushPrefs, string, string][] = [
   ['retos', 'Retos', 'Te retan, contestan tu reto o ganas uno'],
   ['amigos', 'Amigos', 'Alguien te añade con tu código'],
   ['records', 'Récords', 'Un amigo supera tu récord en un juego'],
+  ['club', 'Chat del club', 'Mensajes en el chat de tu club (en clubs grandes, como mucho uno cada 30 min)'],
 ];
 
 export function AvisosSettings() {
