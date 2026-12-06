@@ -7,14 +7,15 @@
 //   POST /api/social/inbox           { uid, key, since }     tus mensajes (enviados y recibidos) desde esa hora
 //   GET  /api/social/vapid           clave pública para suscribirse a los avisos (la genera y guarda este objeto)
 //   POST /api/social/push            { uid, key, sub, prefs } activa avisos · { off, endpoint } los quita · { test } envía uno de prueba
-// Avisos (Web Push) que salen solos: mensajes, retos recibidos y respondidos, amigos nuevos y récords superados.
+// Avisos (Web Push) que salen solos: mensajes, retos recibidos y respondidos, amigos nuevos, récords superados y chat del club.
 import { DurableObject } from 'cloudflare:workers';
 import { friendCode, parseCode } from '../src/lib/friends';
 import { GAME } from '../src/lib/games';
+import { BOT_CLUBS } from '../src/lib/clubs';
 import { newVapid, sendPush, Vapid, PushSub } from './push';
 
 const SUBJECT = 'https://kittgames-hub.ivan-mardones.workers.dev';
-type Kind = 'msgs' | 'retos' | 'amigos' | 'records' | 'test';
+type Kind = 'msgs' | 'retos' | 'amigos' | 'records' | 'club' | 'test';
 const gname = (g: string) => GAME[g]?.name || String(g || '').replace(/^(mc|fg)-/, '').replace(/-/g, ' ').toUpperCase();
 
 const CORS = { 'access-control-allow-origin': '*', 'content-type': 'application/json' };
@@ -40,6 +41,8 @@ export class Social extends DurableObject {
       sql.exec('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)');
       sql.exec('CREATE TABLE IF NOT EXISTS ps (endpoint TEXT PRIMARY KEY, uid TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, prefs TEXT NOT NULL, at INTEGER NOT NULL)');
       sql.exec('CREATE INDEX IF NOT EXISTS ps_uid ON ps(uid)');
+      try { sql.exec('ALTER TABLE p ADD COLUMN club TEXT'); } catch { /* ya existe */ }
+      sql.exec('CREATE INDEX IF NOT EXISTS p_club ON p(club)');
       sql.exec('CREATE TABLE IF NOT EXISTS c (id TEXT PRIMARY KEY, f TEXT NOT NULL, t TEXT NOT NULL, g TEXT NOT NULL, s INTEGER NOT NULL, at INTEGER NOT NULL)');
     });
   }
@@ -75,11 +78,36 @@ export class Social extends DurableObject {
       }
     })());
   }
+  // Chat del club: en clubs pequeños (hasta 10 personas) avisa de cada mensaje; en los grandes, como mucho uno cada
+  // 30 minutos por persona. Varios seguidos se agrupan en el mismo aviso.
+  private clubSeen = new Map<string, number>();
+  private clubName(club: string) {
+    const b = BOT_CLUBS.find((c) => c.id === club); if (b) return b.name;
+    const rows = this.ctx.storage.sql.exec('SELECT d FROM p WHERE club = ? LIMIT 60', club).toArray() as any[];
+    for (const r of rows) { try { const cd = JSON.parse(r.d).clubDef; if (cd && cd.id === club && cd.name) return String(cd.name); } catch { /* */ } }
+    return 'tu club';
+  }
+  private clubChat(uid: string, nick: string, club: string, m: any) {
+    const now = Date.now();
+    const members = (this.ctx.storage.sql.exec('SELECT uid FROM p WHERE club = ? AND uid != ? AND at > ? LIMIT 300', club, uid, now - 30 * DAY).toArray() as any[]).map((r) => String(r.uid));
+    if (!members.length) return;
+    const small = members.length + 1 <= 10; const gap = small ? 0 : 30 * 60000;
+    const name = this.clubName(club);
+    const what = m.t === 'sticker' ? 'ha enviado un sticker' : m.t === 'emote' ? 'ha enviado un emote' : `«${String(m.v || '').slice(0, 60)}»`;
+    for (const u of members) {
+      const key = u + '|' + club; if (gap && now - (this.clubSeen.get(key) || 0) < gap) continue;
+      this.clubSeen.set(key, now);
+      this.notify(u, 'club', small ? { title: `${name} · ${nick}`, body: what, url: '#club', tag: 'club' + club.slice(-12) } : { title: name, body: `Hay mensajes nuevos en el chat del club. ${nick}: ${what}`, url: '#club', tag: 'club' + club.slice(-12) });
+    }
+  }
   // Compara el perfil anterior con el nuevo y avisa a quien corresponda.
   private profileEvents(uid: string, old: any, p: any) {
     const sql = this.ctx.storage.sql; const nick = String(p.nick || 'Un jugador'); const now = Date.now();
     const oldF = new Set<string>(Array.isArray(old.friends) ? old.friends : []);
     for (const f of Array.isArray(p.friends) ? p.friends.slice(0, 150) : []) if (typeof f === 'string' && !oldF.has(f) && !this.listsMe(f, uid)) this.notify(f, 'amigos', { title: 'Nuevo amigo', body: `${nick} te ha añadido como amigo`, url: '#amigos', tag: 'amigo' + uid.slice(-8) });
+    const oldM = new Set<string>((Array.isArray(old.chat) ? old.chat : []).map((m: any) => m && m.id));
+    const newMsgs = (Array.isArray(p.chat) ? p.chat.slice(-20) : []).filter((m: any) => m && typeof m.id === 'string' && !oldM.has(m.id) && typeof m.club === 'string' && m.club === p.club);
+    if (newMsgs.length) this.clubChat(uid, nick, p.club, newMsgs[newMsgs.length - 1]);
     const oldC = new Set<string>((Array.isArray(old.chal) ? old.chal : []).map((c: any) => c && c.id));
     for (const c of Array.isArray(p.chal) ? p.chal.slice(-30) : []) {
       if (!c || typeof c.id !== 'string' || oldC.has(c.id) || typeof c.to !== 'string') continue;
@@ -132,7 +160,8 @@ export class Social extends DurableObject {
       const now = Date.now();
       if (row) { try { this.profileEvents(uid, JSON.parse(row.d), p); } catch { /* un aviso fallido no impide guardar */ } }
       const d = JSON.stringify({ ...p, bot: undefined, skill: undefined, updatedAt: now });
-      sql.exec('INSERT INTO p (uid, k, code, d, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(uid) DO UPDATE SET d = excluded.d, at = excluded.at', uid, k, friendCode(uid), d, now);
+      const club = typeof p.club === 'string' ? p.club.slice(0, 40) : null;
+      sql.exec('INSERT INTO p (uid, k, code, d, at, club) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(uid) DO UPDATE SET d = excluded.d, at = excluded.at, club = excluded.club', uid, k, friendCode(uid), d, now, club);
       return json({ ok: true, at: now });
     }
     if (req.method === 'POST' && (path === '/msg' || path === '/inbox')) {
@@ -169,7 +198,7 @@ export class Social extends DurableObject {
       const p256dh = String(b.sub?.keys?.p256dh || '').slice(0, 200); const au = String(b.sub?.keys?.auth || '').slice(0, 100);
       if (!p256dh || !au) return json({ error: 'claves' }, 400);
       const pr = b.prefs && typeof b.prefs === 'object' ? b.prefs : {};
-      const prefs = JSON.stringify({ msgs: pr.msgs !== false, retos: pr.retos !== false, amigos: pr.amigos !== false, records: pr.records !== false });
+      const prefs = JSON.stringify({ msgs: pr.msgs !== false, retos: pr.retos !== false, amigos: pr.amigos !== false, records: pr.records !== false, club: pr.club !== false });
       sql.exec('INSERT OR REPLACE INTO ps (endpoint, uid, p256dh, auth, prefs, at) VALUES (?, ?, ?, ?, ?, ?)', ep, uid, p256dh, au, prefs, Date.now());
       if ((sql.exec('SELECT COUNT(*) AS n FROM ps WHERE uid = ?', uid).toArray()[0] as any).n > 8) sql.exec('DELETE FROM ps WHERE uid = ? AND endpoint IN (SELECT endpoint FROM ps WHERE uid = ? ORDER BY at ASC LIMIT 1)', uid, uid);
       return json({ ok: true });
