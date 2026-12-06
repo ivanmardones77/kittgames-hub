@@ -39,9 +39,17 @@ const DAILY: MissionDef[] = [
   { id: 'surf', text: 'Haz 1.200 puntos en KITT SURF', goal: 1, kind: 'score', game: 'kitt-surf', minScore: 1200, reward: r(120, 40) },
   { id: 'orbita2', text: 'Juega 3 partidas de ÓRBITA KITT', goal: 3, kind: 'play_game', game: 'orbita-kitt', reward: r(100, 30) },
   { id: 'surf2', text: 'Juega 3 partidas de KITT SURF', goal: 3, kind: 'play_game', game: 'kitt-surf', reward: r(100, 30) },
+  // desde el 8-dic-2026 (segunda tanda)
+  { id: 'beat', text: 'Haz 8.000 puntos en KITT BEAT', goal: 1, kind: 'score', game: 'kitt-beat', minScore: 8000, reward: r(120, 40) },
+  { id: 'golf', text: 'Haz 1.000 puntos en MINI GOLF KITT', goal: 1, kind: 'score', game: 'mini-golf-kitt', minScore: 1000, reward: r(120, 40) },
+  { id: 'snake', text: 'Haz 300 puntos en SERPIENTE KITT', goal: 1, kind: 'score', game: 'serpiente-kitt', minScore: 300, reward: r(100, 30) },
+  { id: 'gancho', text: 'Haz 400 puntos en KITT GANCHO', goal: 1, kind: 'score', game: 'kitt-gancho', minScore: 400, reward: r(120, 40) },
+  { id: 'beat2', text: 'Juega 3 partidas de KITT BEAT', goal: 3, kind: 'play_game', game: 'kitt-beat', reward: r(100, 30) },
+  { id: 'snake2', text: 'Juega 3 partidas de SERPIENTE KITT', goal: 3, kind: 'play_game', game: 'serpiente-kitt', reward: r(100, 30) },
 ];
+const DAILY_V2 = 24; // las de antes del 8-dic (con ÓRBITA y SURF)
 const DAILY_V1 = 20; // las de antes del 7-dic (para no cambiar las misiones de un día ya empezado)
-export function dailyMissions(dk = dayKey()): MissionDef[] { return shuffle(mulberry32(hashStr('m2' + dk)), dk < '2026-12-07' ? DAILY.slice(0, DAILY_V1) : DAILY).slice(0, 4); }
+export function dailyMissions(dk = dayKey()): MissionDef[] { return shuffle(mulberry32(hashStr('m2' + dk)), dk < '2026-12-07' ? DAILY.slice(0, DAILY_V1) : dk < '2026-12-08' ? DAILY.slice(0, DAILY_V2) : DAILY).slice(0, 4); }
 
 // ---------- eventos (3 días cada uno) ----------
 export interface EventDef { id: string; name: string; desc: string; color: string; ink: string; missions: MissionDef[]; prize: Reward }
