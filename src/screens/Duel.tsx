@@ -24,7 +24,7 @@ export function DuelSheet() {
   return <Sheet open={!!d.sheet} onClose={closeDuelSheet} title={friend ? `Duelo contra ${friend.nick}` : 'Duelo en directo'}>
     <p className="font-serif text-ink2 mb-3">Jugáis a la vez la misma partida y veis los puntos del otro en vivo. Entrada <Price coins={DUEL_ENTRY} />: quien gane se lleva <Price coins={DUEL_ENTRY * 2} />.</p>
     <Label>Elige juego</Label>
-    <div className="grid grid-cols-5 gap-1.5 mt-1 mb-4">{DUEL_GAMES.map((g) => { const ok = games.includes(g); return <button key={g} disabled={!ok} onClick={() => setGame(g)} className={cx('brut p-0.5 lift relative', game === g ? 'bg-accent' : 'bg-card', !ok && 'opacity-35')}>
+    <div className="grid grid-cols-4 gap-1.5 mt-1 mb-4">{DUEL_GAMES.map((g) => { const ok = games.includes(g); return <button key={g} disabled={!ok} onClick={() => setGame(g)} className={cx('brut p-0.5 lift relative', game === g ? 'bg-accent' : 'bg-card', !ok && 'opacity-35')}>
       <Cover id={g} dna={me.dna} level={me.level} px={90} className="" /><div className="mono text-[8px] mt-0.5 truncate">{GAME[g].name}</div>
       {!ok && <div className="absolute inset-0 flex items-center justify-center mono text-[9px] bg-black/40 text-white">NIVEL {GAME[g].unlockLevel}</div>}
     </button>; })}</div>

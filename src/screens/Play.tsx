@@ -7,6 +7,8 @@ import turboKitt from '../games/turbo-kitt.html?raw';
 import pixelSalto from '../games/pixel-salto.html?raw';
 import torreKitt from '../games/torre-kitt.html?raw';
 import bloquesKitt from '../games/bloques-kitt.html?raw';
+import orbitaKitt from '../games/orbita-kitt.html?raw';
+import kittSurf from '../games/kitt-surf.html?raw';
 import archivoUrl from '../assets/fonts/archivo-wdth.woff2';
 import BG_RUN from '../assets/art/bg_run.webp';
 import BG_PIXEL from '../assets/art/bg_pixel.webp';
@@ -29,7 +31,7 @@ import { duelState, useDuel, onRivalFrames, duelScore, duelEnd, duelPlaying, due
 import { BetChips } from './Bets';
 import { GhostData, GhostSpec, cleanGhost, fetchGhost, ghostScoreAt, saveLocalGhost, uploadGhost } from '../lib/ghosts';
 
-export const GAME_SRC: Record<string, string> = { 'kitt-run': kittRun, 'turbo-kitt': turboKitt, 'pixel-salto': pixelSalto, 'torre-kitt': torreKitt, 'bloques-kitt': bloquesKitt };
+export const GAME_SRC: Record<string, string> = { 'kitt-run': kittRun, 'turbo-kitt': turboKitt, 'pixel-salto': pixelSalto, 'torre-kitt': torreKitt, 'bloques-kitt': bloquesKitt, 'orbita-kitt': orbitaKitt, 'kitt-surf': kittSurf };
 async function gameArt(game: string): Promise<Record<string, unknown>> {
   switch (game) {
     case 'kitt-run': return { bg: BG_RUN, crate: CRATE, drone: DRONE, coin: COIN_I, ...pick(['run_', 'fx_polvo']) };
@@ -37,6 +39,8 @@ async function gameArt(game: string): Promise<Record<string, unknown>> {
     case 'pixel-salto': return { bg: BG_PIXEL, ...pick(['px_']) };
     case 'torre-kitt': return { bg: BG_TORRE, ...pick(['tw_', 'ui_perfecto', 'fx_polvo']) };
     case 'bloques-kitt': return { bg: BG_BLOQUES, ...pick(['bl_', 'ui_combo']) };
+    case 'orbita-kitt': return pick(['orb_', 'ui_combo']);
+    case 'kitt-surf': return pick(['surf_', 'ui_perfecto']);
   }
   return {};
 }
@@ -87,6 +91,8 @@ function ghostImgs(game: string, pk: SpritePack): Record<string, string> {
   if (game === 'kitt-run') { (['run1', 'run2', 'run3', 'run4', 'jump'] as const).forEach((k) => { o['body.' + k] = (pk.body as any)[k]; }); }
   if (game === 'turbo-kitt') o.car = pk.car;
   if (game === 'pixel-salto') o['pixel.idle'] = (pk as any).pixel?.idle;
+  if (game === 'orbita-kitt') o.portrait = pk.portrait;
+  if (game === 'kitt-surf') (['idle', 'jump', 'win'] as const).forEach((k) => { o['body.' + k] = (pk.body as any)[k]; });
   return Object.fromEntries(Object.entries(o).filter(([, v]) => !!v)) as Record<string, string>;
 }
 type LiveGhost = { nick: string; dna?: any; data: GhostData | null; img: Record<string, string>; self?: boolean; live?: boolean };
