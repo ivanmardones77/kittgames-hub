@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Copy, Share2, ClipboardPaste, UserPlus, Swords, Check, ChevronRight, Crown, UserMinus, MessageCircle, Send, Bell, Smile, Zap } from 'lucide-react';
 import { openDuelSheet, acceptInvite, inviteSeen, INVITE_MS } from '../lib/duel';
+import { GAME_NAME, parseMesa } from '../casino/Invite';
 import { useStore, friendsOf, myCode, headToHead, findByCode, addFriend, removeFriend, isActive, friendsBoard, bigRival, allPlayers, isFriend, challengeViews, toast, ChalView, FriendMetric, messagesWith, unreadFrom, unreadTotal, openChat, sendMessage, notifPermission, enableNotifications, avisos, playerById, tickNow } from '../lib/store';
 import { FRASES } from '../lib/model';
 import { PublicProfile } from '../lib/model';
@@ -109,7 +110,13 @@ function ChatSheet({ uid, onClose, onRetar }: { uid: string | null; onClose: () 
         {msgs.length === 0 && <div className="m-auto text-center font-serif text-ink2 text-[14px] max-w-[260px]">Aún no os habéis escrito. Mándale un sticker o una frase para empezar.</div>}
         {msgs.map((m) => { const mine = m.from === me.uid; return <div key={m.id} className={cx('flex items-end gap-2', mine ? 'justify-end' : 'justify-start')}>
           {!mine && <Avatar dna={f.dna} size={26} />}
-          {m.k === 'duelo'
+          {m.k === 'mesa'
+            ? (() => { const mesa = m.v.split('|')[1] || ''; const mi = parseMesa(mesa); return <div className="brut bg-[#1F6B45] text-[#FFF6EC] px-3 py-2 rounded-2xl max-w-[80%]">
+                <div className="mono text-[9px] text-[#F5C542]">MESA {mi?.id ? 'PRIVADA' : 'ONLINE'}</div>
+                <div className="font-display font-black uppercase text-[14px] leading-tight">{mine ? 'Has invitado' : 'Te invita'} · {GAME_NAME[mi?.game || ''] || 'juego'}</div>
+                {!mine && mi && Date.now() - m.at < 15 * 60000 ? <a href={'#mesa=' + mesa} onClick={onClose} className="inline-block mt-1.5 mono text-[11px] bg-accent text-accentInk px-2 py-1 border-2 border-[#FFF6EC]">Ir a la mesa</a> : <div className="mono text-[9px] opacity-70 mt-0.5">{mine ? 'Invitación enviada' : 'Caducada'} · {hora(m.at)}</div>}
+              </div>; })()
+            : m.k === 'duelo'
             ? (() => { const [room, gid] = m.v.split('|'); const fresh = Date.now() - m.at < INVITE_MS && !mine && !inviteSeen(room); return <div className="brut bg-[#131210] text-[#FFF6EC] px-3 py-2 rounded-2xl max-w-[80%]">
                 <div className="mono text-[9px] text-[#F5C542] flex items-center gap-1"><Zap size={11} />DUELO EN DIRECTO</div>
                 <div className="font-display font-black uppercase text-[14px] leading-tight">{mine ? 'Has retado' : 'Te reta'} · {GAME[gid]?.name || 'juego'}</div>
@@ -220,7 +227,7 @@ function FriendRow({ f, now, go, onRetar }: { f: PublicProfile; now: number; go:
     <button onClick={() => go({ s: 'jugador', p: { uid: f.uid } })} className="flex-1 min-w-0 text-left">
       <div className="font-display font-black truncate leading-tight">{f.nick}{f.bot && <BotTag />}</div>
       <div className="mono text-[10px] text-ink2 mb-1 truncate">{active ? <span className="text-[#16A34A]">● Activo</span> : ago(now, f.updatedAt || 0)} · Nv {f.level}</div>
-      {unread > 0 && last ? <div className={cx('font-serif text-[13px] truncate font-bold')}>{last.k === 'sticker' ? 'Te ha enviado un sticker' : last.k === 'duelo' ? 'Te reta a un duelo en directo' : last.v}</div> : <H2HChip uid={f.uid} />}
+      {unread > 0 && last ? <div className={cx('font-serif text-[13px] truncate font-bold')}>{last.k === 'sticker' ? 'Te ha enviado un sticker' : last.k === 'duelo' ? 'Te reta a un duelo en directo' : last.k === 'mesa' ? 'Te invita a su mesa' : last.v}</div> : <H2HChip uid={f.uid} />}
     </button>
     {!f.bot && <button onClick={() => openDuelSheet({ uid: f.uid, nick: f.nick, dna: f.dna, level: f.level })} aria-label={`Duelo en directo contra ${f.nick}`} className="w-11 h-11 brut bg-[#F97316] text-white flex items-center justify-center shrink-0 lift"><Zap size={19} /></button>}
     <button onClick={() => openChat(f.uid)} aria-label={`Escribir a ${f.nick}`} className="relative w-11 h-11 brut bg-card flex items-center justify-center shrink-0 lift"><MessageCircle size={19} />{unread > 0 && <span className="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 rounded-full bg-accent text-accentInk mono text-[10px] flex items-center justify-center border-2 border-[#131210]">{unread}</span>}</button>

@@ -221,7 +221,7 @@ function FriendsStrip({ go }: { go: (n: Nav) => void }) {
   const toPlay = chals.filter((c) => c.status === 'toplay' && c.rival && ids.has(c.rival.uid));
   const sorted = [...friends].sort((a, b) => (unreadBy[b.uid] || 0) - (unreadBy[a.uid] || 0) || Number(act.has(b.uid)) - Number(act.has(a.uid)));
   const fromNick = lastIn ? friends.find((f) => f.uid === lastIn.from)?.nick : '';
-  const line = unread && fromNick ? `${unread === 1 ? 'Mensaje nuevo' : `${unread} mensajes nuevos`} · ${fromNick}: ${lastIn!.k === 'sticker' ? 'sticker' : lastIn!.k === 'duelo' ? 'te reta a un duelo' : lastIn!.v}`
+  const line = unread && fromNick ? `${unread === 1 ? 'Mensaje nuevo' : `${unread} mensajes nuevos`} · ${fromNick}: ${lastIn!.k === 'sticker' ? 'sticker' : lastIn!.k === 'duelo' ? 'te reta a un duelo' : lastIn!.k === 'mesa' ? 'te invita a su mesa' : lastIn!.v}`
     : toPlay.length ? `Te toca contra ${toPlay[0].rival!.nick}${toPlay.length > 1 ? ` y ${toPlay.length - 1} más` : ''}`
     : rival ? `Tu gran rival: ${rival.p.nick} (${rival.h.w}-${rival.h.l})`
     : friends.length ? `Vas ${pos}º de ${friends.length + 1} en la liga entre amigos` : 'Añade amigos con un código y retaos';

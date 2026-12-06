@@ -8,6 +8,7 @@ import { GAME } from '../lib/games';
 import { Sheet, Btn, Avatar, Label, BotTag, Price, cx } from '../components/ui';
 import { Cover } from '../components/Cover';
 import { Nav } from '../components/shell';
+import { GAME_NAME, parseMesa } from '../casino/Invite';
 
 export function DuelSheet() {
   const d = useDuel(); const me = useStore((s) => s.me); const w = useStore((s) => s.wallet);
@@ -46,7 +47,10 @@ export function DuelSheet() {
 }
 
 // Capa global: búsqueda, espera, invitaciones y salto a la partida cuando empieza el duelo
-export function DuelLayer({ toPlay, hashInvite, clearHash }: { toPlay: (p: any) => void; hashInvite: { room: string; game: string } | null; clearHash: () => void }) {
+const MESA_MS = 15 * 60000;
+const mesaSeen = (id: string) => { try { return localStorage.getItem('kgh.mesa.' + id) === '1'; } catch { return false; } };
+const mesaDismiss = (id: string) => { try { localStorage.setItem('kgh.mesa.' + id, '1'); } catch { /* */ } };
+export function DuelLayer({ toPlay, hashInvite, clearHash, openMesa }: { toPlay: (p: any) => void; hashInvite: { room: string; game: string } | null; clearHash: () => void; openMesa: (mesa: string) => void }) {
   const d = useDuel(); const me = useStore((s) => s.me);
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const k = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(k); }, []);
@@ -59,6 +63,11 @@ export function DuelLayer({ toPlay, hashInvite, clearHash }: { toPlay: (p: any) 
   if (hashInvite && !inviteSeen(hashInvite.room)) invite = { ...hashInvite };
   else if (inv && Date.now() - inv.at < INVITE_MS) { const [room, game] = inv.v.split('|'); if (room && !inviteSeen(room) && GAME[game]) { const p = playerById(inv.from); invite = { room, game, at: inv.at, from: p ? { uid: p.uid, nick: p.nick, dna: p.dna, level: p.level } : { uid: inv.from, nick: 'Un amigo', dna: undefined, level: 1 } }; } }
   if (hashInvite && !invite?.from) { const m = allMsgs(getState()).find((x) => x.k === 'duelo' && x.v.startsWith(hashInvite.room + '|')); const p = m && playerById(m.from); if (p && invite) invite.from = { uid: p.uid, nick: p.nick, dna: p.dna, level: p.level }; }
+  // invitación a una mesa (póker, parchís o bingo) de hace menos de 15 minutos
+  const allM = useStore((s) => allMsgs(s));
+  const minv = allM.filter((m) => m.k === 'mesa' && m.to === myUid && now - m.at < MESA_MS && !mesaSeen(m.id)).slice(-1)[0];
+  const mi = minv ? parseMesa(minv.v.split('|')[1] || '') : null;
+  const mfrom = minv ? playerById(minv.from) : undefined;
   if (!me) return null;
   const busy = d.phase === 'buscando' || d.phase === 'esperando';
   const left = d.until ? Math.max(0, Math.ceil((d.until - now) / 1000)) : 0;
@@ -90,6 +99,19 @@ export function DuelLayer({ toPlay, hashInvite, clearHash }: { toPlay: (p: any) 
         <div className="flex gap-2">
           <Btn className="flex-1" onClick={() => { const i = invite!; clearHash(); acceptInvite(i.room, i.game, i.from); }}><Swords size={16} />Aceptar</Btn>
           <Btn kind="ghost" onClick={() => { dismissInvite(invite!.room); clearHash(); }}>Ahora no</Btn>
+        </div>
+      </div>}
+    </Sheet>
+    <Sheet open={!!minv && !!mi && !invite && !busy && d.phase !== 'jugando' && d.phase !== 'listo'} onClose={() => { if (minv) { mesaDismiss(minv.id); setNow(Date.now()); } }} title="¡Te invitan a una mesa!">
+      {minv && mi && <div>
+        <div className="flex items-center gap-3 mb-3">
+          {mfrom ? <Avatar dna={mfrom.dna} size={64} /> : null}
+          <div className="min-w-0"><div className="font-display font-black uppercase text-[22px] leading-none truncate">{mfrom?.nick || 'Un amigo'}</div>
+            <div className="mono text-[11px] text-ink2 mt-1">Te invita a jugar al {GAME_NAME[mi.game]} · {mi.id ? 'mesa privada' : 'su mesa'}</div></div>
+        </div>
+        <div className="flex gap-2">
+          <Btn className="flex-1" onClick={() => { mesaDismiss(minv.id); openMesa(minv.v.split('|')[1]); setNow(Date.now()); }}><Users size={16} />Ir a la mesa</Btn>
+          <Btn kind="ghost" onClick={() => { mesaDismiss(minv.id); setNow(Date.now()); }}>Ahora no</Btn>
         </div>
       </div>}
     </Sheet>
