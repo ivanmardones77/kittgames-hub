@@ -1,6 +1,7 @@
 import { Ico } from '../components/Ico';
 import React from 'react';
 import { Lock, Check, Gift, Flame, Info } from 'lucide-react';
+import { AvisosSettings } from './Avisos';
 import { useStore, claimPass, passTier, buyPremiumPass, claimMission, buyGems, buyCoins, setTheme, setSound, setTestAll, resetAll, devMode } from '../lib/store';
 import { PASS_TIERS, PASS_XP, PASS_PRICE_GEMS, passReward, SEASON, dailyMissions, GEM_PACKS, COIN_PACKS, STREAK } from '../lib/economy';
 import { ITEM } from '../lib/avatar/catalog';
@@ -96,9 +97,10 @@ export function Ajustes() {
     <p className="font-serif text-[14px] text-ink2 mb-2">Desbloquea todos los juegos, todo el Bazar y el pase premium, con saldo de sobra. Al volver a «Normal» empiezas de cero. Solo lo ves tú porque abriste la web con #dev.</p>
     <div className="flex gap-2 mb-6"><Btn kind={w.settings.testAll ? 'primary' : 'ghost'} onClick={() => setTestAll(true)}>Todo desbloqueado</Btn><Btn kind={!w.settings.testAll ? 'primary' : 'ghost'} onClick={() => setTestAll(false)}>Normal</Btn></div>
     </>}
-    <H n="03">Conexión</H>
+    <AvisosSettings />
+    <H n="04">Conexión</H>
     <div className="brut bg-card p-3 mb-6 font-serif text-[14px]">{b?.mode === 'cf' ? <>Conectado a la comunidad de KITTGAMES HUB. Tu perfil, tus marcas y tus amigos se guardan en el servidor; tu monedero se guarda en este dispositivo.</> : b?.mode === 'cloud' ? <>Conectado a la comunidad compartida de claude.ai. Tu perfil y tus marcas los ven los demás; tu monedero es privado.{!b.canWrite && <b className="block mt-1">Tienes acceso de solo lectura: pide permiso de colaborador para guardar.</b>}</> : <>Modo local: todo se guarda en este navegador y la comunidad son jugadores simulados (IA).</>}</div>
-    <H n="04">Zona peligrosa</H>
+    <H n="05">Zona peligrosa</H>
     <Btn kind="ghost" onClick={() => { resetAll(); }}>Borrar perfil y empezar de cero</Btn>
     <p className="mono text-[10px] text-ink2 mt-6">KITTGAMES HUB · prototipo 0.1 · Tangelo Games</p>
   </div>;

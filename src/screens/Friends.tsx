@@ -2,7 +2,7 @@
 // el cara a cara de retos con cada uno, el ranking entre amigos y tu gran rival.
 import React, { useEffect, useMemo, useState } from 'react';
 import { Copy, Share2, ClipboardPaste, UserPlus, Swords, Check, ChevronRight, Crown, UserMinus, MessageCircle, Send, Bell, Smile } from 'lucide-react';
-import { useStore, friendsOf, myCode, headToHead, findByCode, addFriend, removeFriend, isActive, friendsBoard, bigRival, allPlayers, isFriend, challengeViews, toast, ChalView, FriendMetric, messagesWith, unreadFrom, unreadTotal, openChat, sendMessage, notifPermission, enableNotifications, playerById, tickNow } from '../lib/store';
+import { useStore, friendsOf, myCode, headToHead, findByCode, addFriend, removeFriend, isActive, friendsBoard, bigRival, allPlayers, isFriend, challengeViews, toast, ChalView, FriendMetric, messagesWith, unreadFrom, unreadTotal, openChat, sendMessage, notifPermission, enableNotifications, avisos, playerById, tickNow } from '../lib/store';
 import { FRASES } from '../lib/model';
 import { PublicProfile } from '../lib/model';
 import { fmtCode, parseCode, inviteLink } from '../lib/friends';
@@ -27,6 +27,7 @@ export function Friends({ go, p }: { go: (n: Nav) => void; p?: { code?: string; 
   const chatWith = useStore((s) => s.chatWith);
   const unread = useStore((s) => unreadTotal(s));
   const perm = useStore(() => notifPermission());
+  const showBell = useStore(() => { const sup = avisos.support(); return sup === 'ok' || sup === 'ios-install' ? !avisos.saved().on && perm !== 'denied' : perm === 'default'; });
   useEffect(() => { if (p?.chat) openChat(p.chat); return () => openChat(null); }, [p?.chat]);
   const fids = new Set(friends.map((f) => f.uid));
   const vsFriends = chals.filter((v) => v.rival && fids.has(v.rival.uid));
@@ -53,7 +54,7 @@ export function Friends({ go, p }: { go: (n: Nav) => void; p?: { code?: string; 
       </div>
     </div>
 
-    {perm === 'default' && friends.length > 0 && <button onClick={enableNotifications} className="w-full brut bg-mostaza text-[#131210] p-2.5 mb-3 flex items-center gap-2 text-left lift">
+    {showBell && friends.length > 0 && <button onClick={enableNotifications} className="w-full brut bg-mostaza text-[#131210] p-2.5 mb-3 flex items-center gap-2 text-left lift">
       <Bell size={20} /><span className="flex-1 font-serif text-[14px]">Activa los avisos para enterarte de los mensajes y retos de tus amigos</span><span className="mono text-[11px] underline">Activar</span>
     </button>}
 
