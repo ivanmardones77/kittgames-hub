@@ -36,7 +36,7 @@ export const divisionOf = (lp: number) => [...DIVISIONS].reverse().find((d) => l
 // Pase de temporada: 30 niveles, 150 XP de pase por nivel.
 export const PASS_TIERS = 30, PASS_XP = 150, PASS_PRICE_GEMS = 150;
 export const SEASON = { id: 'T1', name: 'Temporada 1 · Cartuchos', ends: new Date(2027, 1, 28, 23, 59) };
-export type Reward = { coins?: number; gems?: number; item?: string; xp?: number };
+export type Reward = { coins?: number; gems?: number; item?: string; xp?: number; pack?: number; gpack?: number };
 export function passReward(tier: number, premium: boolean): Reward {
   if (!premium) {
     if (tier === 5) return { item: 'st_4' };
@@ -53,23 +53,6 @@ export function passReward(tier: number, premium: boolean): Reward {
   if (tier === 30) return { item: 'ti_temporada' };
   return tier % 2 === 0 ? { gems: 5 } : { coins: 200 + tier * 15 };
 }
-
-// Misiones diarias (3 por día, iguales para todos)
-export interface MissionDef { id: string; text: string; goal: number; kind: 'play' | 'score' | 'chal_send' | 'chal_win' | 'casino' | 'buy' | 'tourn' | 'chat'; game?: string; minScore?: number; coins: number; xp: number }
-const POOL: MissionDef[] = [
-  { id: 'play3', text: 'Juega 3 partidas', goal: 3, kind: 'play', coins: 80, xp: 30 },
-  { id: 'play6', text: 'Juega 6 partidas', goal: 6, kind: 'play', coins: 150, xp: 50 },
-  { id: 'run', text: 'Haz 1.200 puntos en KITT RUN', goal: 1, kind: 'score', game: 'kitt-run', minScore: 1200, coins: 120, xp: 40 },
-  { id: 'turbo', text: 'Haz 1.500 puntos en TURBO KITT', goal: 1, kind: 'score', game: 'turbo-kitt', minScore: 1500, coins: 120, xp: 40 },
-  { id: 'torre', text: 'Apila 20 bloques en TORRE KITT', goal: 1, kind: 'score', game: 'torre-kitt', minScore: 20, coins: 120, xp: 40 },
-  { id: 'chs', text: 'Reta a alguien', goal: 1, kind: 'chal_send', coins: 100, xp: 30 },
-  { id: 'chw', text: 'Gana un reto', goal: 1, kind: 'chal_win', coins: 180, xp: 60 },
-  { id: 'cas', text: 'Juega 3 rondas de casino', goal: 3, kind: 'casino', coins: 100, xp: 30 },
-  { id: 'buy', text: 'Compra algo en el Bazar', goal: 1, kind: 'buy', coins: 60, xp: 40 },
-  { id: 'tor', text: 'Juega un torneo', goal: 1, kind: 'tourn', coins: 120, xp: 40 },
-  { id: 'cht', text: 'Saluda en el chat de tu club', goal: 1, kind: 'chat', coins: 50, xp: 20 },
-];
-export function dailyMissions(dk = dayKey()): MissionDef[] { return shuffle(mulberry32(hashStr('m' + dk)), POOL).slice(0, 3); }
 
 export const STREAK: Reward[] = [{ coins: 100 }, { coins: 150 }, { gems: 5 }, { coins: 250 }, { gems: 10 }, { coins: 400 }, { gems: 20 }];
 

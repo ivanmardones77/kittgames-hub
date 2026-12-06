@@ -73,5 +73,6 @@ export function botChallengesFor(uid: string, bots: PublicProfile[], now = Date.
   const at = new Date(now); at.setHours(9 + Math.floor(r() * 3), Math.floor(r() * 60), 0, 0);
   if (at.getTime() > now) return [];
   const id = 'bc_' + uid.slice(0, 6) + dk;
-  return [{ id, from: b.uid, to: uid, game: g.id, seed: hashStr(id) % 1e9, s: botScore(b, g.id, 'C' + id), at: at.getTime(), msg: pick(r, ['¿Te atreves?', 'Supera esto 😏', 'Revancha cuando quieras']) }];
+  const bet = pick(r, [0, 0, 50, 100, 0, 50]);
+  return [{ id, from: b.uid, to: uid, game: g.id, seed: hashStr(id) % 1e9, s: botScore(b, g.id, 'C' + id), at: at.getTime(), msg: pick(r, bet ? ['¿Apostamos?', 'Me juego monedas a que no', 'Doble o nada'] : ['¿Te atreves?', 'Supera esto 😏', 'Revancha cuando quieras']), ...(bet ? { bet } : {}) }];
 }

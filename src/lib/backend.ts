@@ -28,8 +28,8 @@ const obj = (v: unknown) => (v && typeof v === 'object' && !Array.isArray(v) ? (
 const arr = (v: unknown) => (Array.isArray(v) ? v : []);
 
 export function cleanMsg(m: any): DirectMsg | null {
-  const k = ['texto', 'sticker', 'frase', 'duelo', 'mesa'].includes(m?.k) ? m.k : null;
-  const o = { id: str(m?.id, 60), from: str(m?.from, 80), to: str(m?.to, 80), k, v: str(m?.v, k === 'texto' ? 160 : 40), at: num(m?.at) };
+  const k = ['texto', 'sticker', 'frase', 'duelo', 'mesa', 'cambio', 'cambio_ok', 'cambio_no'].includes(m?.k) ? m.k : null;
+  const o = { id: str(m?.id, 60), from: str(m?.from, 80), to: str(m?.to, 80), k, v: str(m?.v, k === 'texto' ? 160 : String(k).startsWith('cambio') ? 80 : 40), at: num(m?.at) };
   return o.id && o.from && o.to && k && o.v ? (o as DirectMsg) : null;
 }
 // Lo que llega de otros jugadores no es de fiar: se limpia todo.
@@ -52,11 +52,14 @@ export function sanitizeProfile(x: any, id?: string): PublicProfile | null {
     club: str(o.club, 40) || undefined,
     clubDef: cd.id ? { id: str(cd.id, 40), name: str(cd.name, 22), color: Math.max(0, Math.min(7, Math.floor(num(cd.color)))), emblem: str(cd.emblem, 2, 'K'), founder: str(cd.founder, 80), motto: str(cd.motto, 60) } : undefined,
     best, week: { k: str(obj(o.week).k, 10), s: ws }, tourn,
-    chal: arr(o.chal).slice(-30).map((c: any) => ({ id: str(c?.id, 60), from: str(c?.from, 80), to: str(c?.to, 80), game: str(c?.game, 30), seed: num(c?.seed), s: num(c?.s), at: num(c?.at), msg: str(c?.msg, 60) })).filter((c) => c.id && c.to),
+    chal: arr(o.chal).slice(-30).map((c: any) => ({ id: str(c?.id, 60), from: str(c?.from, 80), to: str(c?.to, 80), game: str(c?.game, 30), seed: num(c?.seed), s: num(c?.s), at: num(c?.at), msg: str(c?.msg, 60), bet: [50, 100, 500].includes(num(c?.bet)) ? num(c?.bet) : undefined })).filter((c) => c.id && c.to),
     resp,
     chat: arr(o.chat).slice(-20).map((m: any) => ({ id: str(m?.id, 60), club: str(m?.club, 40), uid, t: (['emote', 'frase', 'sticker'].includes(m?.t) ? m.t : 'frase') as any, v: str(m?.v, 60), at: num(m?.at) })).filter((m) => m.id),
     stats: { plays: num(st.plays), chalWon: num(st.chalWon), chalLost: num(st.chalLost), casinoWon: num(st.casinoWon), trophies: num(st.trophies) },
-    showcase: arr(o.showcase).slice(0, 6).map((s) => str(s, 30)), stickers: arr(o.stickers).slice(0, 40).map((s) => str(s, 30)),
+    showcase: arr(o.showcase).slice(0, 6).map((s) => str(s, 30)), stickers: arr(o.stickers).slice(0, 80).map((s) => str(s, 30)),
+    dupes: arr(o.dupes).slice(0, 80).map((s) => str(s, 30)).filter(Boolean),
+    cw: obj(o.cw).k ? { k: str(obj(o.cw).k, 10), p: Math.max(0, Math.min(1e6, Math.floor(num(obj(o.cw).p)))), c: str(obj(o.cw).c, 40) || undefined } : undefined,
+    cwPrev: obj(o.cwPrev).k ? { k: str(obj(o.cwPrev).k, 10), p: Math.max(0, Math.min(1e6, Math.floor(num(obj(o.cwPrev).p)))), c: str(obj(o.cwPrev).c, 40) || undefined } : undefined,
     friends: arr(o.friends).slice(0, 150).map((s) => str(s, 80)).filter(Boolean),
     dm: arr(o.dm).slice(-40).map((m: any) => cleanMsg({ ...m, from: uid })).filter(Boolean) as DirectMsg[],
     updatedAt: num(o.updatedAt),

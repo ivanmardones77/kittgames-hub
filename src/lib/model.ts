@@ -2,10 +2,10 @@ import { DNA } from './avatar/dna';
 
 // Modelo de datos. Público = lo que ven todos (players/<uid>). Privado = monedero e inventario (data/users/<uid>/wallet).
 export interface ClubDef { id: string; name: string; color: number; emblem: string; founder: string; motto?: string }
-export interface Challenge { id: string; from: string; to: string; game: string; seed: number; s: number; at: number; msg?: string }
+export interface Challenge { id: string; from: string; to: string; game: string; seed: number; s: number; at: number; msg?: string; bet?: number }
 export interface ChatMsg { id: string; club: string; uid: string; t: 'emote' | 'frase' | 'sticker'; v: string; at: number }
 // Mensaje privado entre jugadores: texto, frase rápida o sticker.
-export interface DirectMsg { id: string; from: string; to: string; k: 'texto' | 'sticker' | 'frase' | 'duelo' | 'mesa'; v: string; at: number }
+export interface DirectMsg { id: string; from: string; to: string; k: 'texto' | 'sticker' | 'frase' | 'duelo' | 'mesa' | 'cambio' | 'cambio_ok' | 'cambio_no'; v: string; at: number }
 export interface BestEntry { s: number; seed: number; at: number }
 export interface PublicProfile {
   uid: string; nick: string; dna: DNA; xp: number; level: number; title: string;
@@ -17,6 +17,8 @@ export interface PublicProfile {
   chat: ChatMsg[];
   stats: { plays: number; chalWon: number; chalLost: number; casinoWon: number; trophies: number };
   showcase: string[]; stickers: string[];
+  dupes?: string[];                        // stickers que tiene repetidos (para cambios)
+  cw?: { k: string; p: number; c?: string }; cwPrev?: { k: string; p: number; c?: string }; // puntos de guerra de clubes (semana actual y anterior, y para qué club)
   friends?: string[];
   dm?: DirectMsg[]; // fuera de Cloudflare (artefacto y modo local) los mensajes enviados van en el perfil // uids de sus amigos (la amistad cuenta si cualquiera de los dos tiene al otro)
   updatedAt: number; bot?: boolean; skill?: number;
@@ -30,6 +32,14 @@ export interface Wallet {
   tAttempts: Record<string, number>; tClaimed: string[]; chalSeen: string[]; chalSettled: string[];
   history: { at: number; game: string; s: number; ok: boolean; ctx?: string }[];
   duel?: { w: number; l: number; t: number };
+  ev?: { k: string; prog: Record<string, number>; claimed: string[] };   // misiones del evento actual
+  sm?: { k: string; prog: Record<string, number>; claimed: string[] };   // misiones de temporada
+  packs?: { b: number; g: number };                                      // sobres sin abrir (básicos y dorados)
+  dupes?: Record<string, number>;                                        // stickers repetidos
+  pages?: string[];                                                      // páginas del álbum ya cobradas
+  betPaid?: string[];                                                    // retos cuya apuesta has aceptado
+  warDone?: string[];                                                    // semanas de guerra de clubes ya cobradas
+  trades?: Record<string, { give: string; get: string; to: string; at: number; st: 'out' | 'ok' | 'no' | 'in' }>;
   purchases: { at: number; what: string; gems: number }[];
   settings: { theme: 'mundi' | 'noche' | 'papel' | 'neon' | 'esmeralda' | 'oro' | 'azul'; sound: boolean; testAll?: boolean };
   created: number;
