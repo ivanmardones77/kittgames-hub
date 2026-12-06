@@ -9,7 +9,7 @@ import { getState, toast, duelPay, duelSettle, DUEL_ENTRY, refreshInbox } from '
 import { GAME } from './games';
 import { hashStr } from './rng';
 
-export const DUEL_GAMES = ['kitt-run', 'turbo-kitt', 'torre-kitt', 'pixel-salto', 'bloques-kitt'];
+export const DUEL_GAMES = ['kitt-run', 'turbo-kitt', 'torre-kitt', 'pixel-salto', 'bloques-kitt', 'orbita-kitt', 'kitt-surf'];
 export const DUEL_SEARCH_MS = 20000;
 export const INVITE_MS = 120000;
 export interface DuelRival { uid: string; nick: string; dna: any; level: number; bot?: boolean }

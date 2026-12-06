@@ -34,8 +34,14 @@ const DAILY: MissionDef[] = [
   { id: 'pack', text: 'Abre un sobre de stickers', goal: 1, kind: 'pack', reward: r(80, 30) },
   { id: 'war', text: 'Suma 60 puntos para tu club', goal: 60, kind: 'war', reward: r(120, 40) },
   { id: 'plaza', text: 'Saluda a alguien en la plaza', goal: 1, kind: 'plaza', reward: r(50, 20) },
+  // desde el 7-dic-2026 (ÓRBITA KITT y KITT SURF)
+  { id: 'orbita', text: 'Haz 1.500 puntos en ÓRBITA KITT', goal: 1, kind: 'score', game: 'orbita-kitt', minScore: 1500, reward: r(120, 40) },
+  { id: 'surf', text: 'Haz 1.200 puntos en KITT SURF', goal: 1, kind: 'score', game: 'kitt-surf', minScore: 1200, reward: r(120, 40) },
+  { id: 'orbita2', text: 'Juega 3 partidas de ÓRBITA KITT', goal: 3, kind: 'play_game', game: 'orbita-kitt', reward: r(100, 30) },
+  { id: 'surf2', text: 'Juega 3 partidas de KITT SURF', goal: 3, kind: 'play_game', game: 'kitt-surf', reward: r(100, 30) },
 ];
-export function dailyMissions(dk = dayKey()): MissionDef[] { return shuffle(mulberry32(hashStr('m2' + dk)), DAILY).slice(0, 4); }
+const DAILY_V1 = 20; // las de antes del 7-dic (para no cambiar las misiones de un día ya empezado)
+export function dailyMissions(dk = dayKey()): MissionDef[] { return shuffle(mulberry32(hashStr('m2' + dk)), dk < '2026-12-07' ? DAILY.slice(0, DAILY_V1) : DAILY).slice(0, 4); }
 
 // ---------- eventos (3 días cada uno) ----------
 export interface EventDef { id: string; name: string; desc: string; color: string; ink: string; missions: MissionDef[]; prize: Reward }
