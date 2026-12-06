@@ -61,9 +61,10 @@
     st.items = st.items.filter(function (it) { return it.y < 700 && !it.got; });
     st.score = Math.floor(st.dist / 18) + st.passed * 10 + st.coins * 25;
     if (st.boost > 0) P.burst(st.x + (Math.random() - 0.5) * 20, 560, Math.random() < 0.5 ? '#0EA5B7' : '#F97316', 2, 60);
-    if (Math.floor(st.t * 2) !== Math.floor((st.t - dt) * 2)) K.score(st.score);
+    K.track(st.t, st.x, st.dist, 1);
+    if (Math.floor(st.t * 2) !== Math.floor((st.t - dt) * 2)) K.score(st.score, st.t);
   }
-  function die() { st.alive = false; st.shake = 0.5; K.sfx('hit'); K.fx('art.fx_explosion', st.x, 505, 150, 0.8); P.burst(st.x, 500, '#E5391B', 30, 260); P.burst(st.x, 500, '#F5C542', 14, 200); setTimeout(function () { K.end(st.score, { adelantamientos: st.passed, monedas: st.coins }); }, 1000); }
+  function die() { st.alive = false; K.track(st.t, st.x, st.dist, 0, true); st.shake = 0.5; K.sfx('hit'); K.fx('art.fx_explosion', st.x, 505, 150, 0.8); P.burst(st.x, 500, '#E5391B', 30, 260); P.burst(st.x, 500, '#F5C542', 14, 200); setTimeout(function () { K.end(st.score, { adelantamientos: st.passed, monedas: st.coins }); }, 1000); }
   function drawTraffic(x, y, c) {
     var TC = ['art.tb_taxi', 'art.tb_policia', 'art.tb_camion', 'art.tb_cabrio', 'art.tb_bus', 'art.tb_taxi', 'art.tb_cabrio'], ti = K.img(TC[TRAFFIC.indexOf(c) % 7]);
     if (ti) { var th = Math.min(96, 46 * ti.height / ti.width), tw = th * ti.width / ti.height; ctx.drawImage(ti, x - tw / 2, y + 40 - th / 2, tw, th); return; }
@@ -92,8 +93,23 @@
     var coinI = K.img('art.coin'), turI = K.img('art.tb_turbo');
     st.items.forEach(function (it) { var x = laneX(it.lane); if (it.t === 'coin' && coinI) { var cs = 26 * (0.5 + 0.5 * Math.abs(Math.sin(st.t * 5 + it.y * 0.02))); ctx.drawImage(coinI, x - cs / 2, it.y - 13, cs, 26); return; } if (it.t !== 'coin' && turI) { var tp = 1 + Math.sin(st.t * 10) * 0.06; ctx.drawImage(turI, x - 21 * tp, it.y - 20 * tp, 42 * tp, 40 * tp); return; } if (it.t === 'coin') { ctx.fillStyle = '#F5C542'; ctx.strokeStyle = '#131210'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x, it.y, 11, 0, 7); ctx.fill(); ctx.stroke(); } else { ctx.fillStyle = '#0EA5B7'; ctx.strokeStyle = '#131210'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, it.y - 16); ctx.lineTo(x + 14, it.y + 10); ctx.lineTo(x - 14, it.y + 10); ctx.closePath(); ctx.fill(); ctx.stroke(); K.text(ctx, 'T', x, it.y + 2, 12, '#FFF6EC'); } });
     st.cars.forEach(function (c) { drawTraffic(laneX(c.lane), c.y, c.c); });
+    // fantasma del rival: su coche va más arriba si ha recorrido más (misma carretera, mismo tráfico)
+    var gh = K.ghostAt(st.t), cw = 44, ch = cw * 110 / 60;
+    if (gh) {
+      var gn = K.ghost.nick, gdead = gh.done || (gh.last[3] === 0 && st.t * 10 >= gh.last[0]);
+      var gy = 470 - (gh.b - st.dist), gx = gh.a, gimg = K.img('ghost.car') || K.img('car');
+      if (gy < -ch) { K.ghostTag(ctx, Math.max(40, Math.min(W - 40, gx)), 128, '▲ ' + gn + ' +' + Math.round((gh.b - st.dist) / 10) + ' m'); }
+      else if (gy > H) { K.ghostTag(ctx, Math.max(40, Math.min(W - 40, gx)), H - 16, '▼ ' + gn + ' −' + Math.round((st.dist - gh.b) / 10) + ' m'); }
+      else {
+        ctx.save(); ctx.globalAlpha = gdead ? 0.55 : 0.42;
+        if (gdead) { ctx.translate(gx, gy + ch / 2); ctx.rotate(0.7); ctx.translate(-gx, -(gy + ch / 2)); }
+        if (gimg) ctx.drawImage(gimg, gx - cw / 2, gy, cw, ch); else { ctx.fillStyle = '#0EA5B7'; ctx.fillRect(gx - 20, gy, 40, 80); }
+        ctx.restore(); K.ghostTag(ctx, gx, gy - 10, gdead ? '✖ ' + gn : gn);
+      }
+      if (gdead && !st.passedGhost && st.dist > gh.last[2] && st.alive) { st.passedGhost = 1; st.passMsg = 1.6; K.sfx('perfect'); }
+    }
     // mi coche
-    var img = K.img('car'), cw = 44, ch = cw * 110 / 60;
+    var img = K.img('car');
     if (st.boost > 0) { ctx.fillStyle = 'rgba(14,165,183,.35)'; ctx.beginPath(); ctx.ellipse(st.x, 470 + ch / 2, 36, 56, 0, 0, 7); ctx.fill(); }
     ctx.save(); if (!st.alive) { ctx.translate(st.x, 510); ctx.rotate(st.t * 8 % 7); ctx.translate(-st.x, -510); }
     if (img) ctx.drawImage(img, st.x - cw / 2, 470, cw, ch);
@@ -107,6 +123,7 @@
     ctx.fillStyle = 'rgba(19,18,16,.6)'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(W - 14 - kw, 84, kw, 24, 12); else ctx.rect(W - 14 - kw, 84, kw, 24); ctx.fill();
     K.text(ctx, kmh, W - 14 - kw / 2, 96, 13, st.boost > 0 ? '#0EA5B7' : '#FFF6EC');
     if (coinI) { ctx.drawImage(coinI, 10, 86, 20, 20); K.text(ctx, '× ' + st.coins, 34, 96, 14, '#FFF6EC', 'left'); } else K.text(ctx, '● ' + st.coins, 14, 96, 14, '#F5C542', 'left');
+    if (st.passMsg > 0) { st.passMsg -= dt; K.text(ctx, '¡HAS SUPERADO A ' + K.ghost.nick + '!', W / 2, 160, 20, '#0EA5B7'); }
     if (st.t < 3 && st.alive) K.text(ctx, 'TOCA O DESLIZA A LOS LADOS', W / 2, 620, 14, '#FFF6EC');
     cv.end();
   }

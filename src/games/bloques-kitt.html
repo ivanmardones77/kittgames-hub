@@ -39,7 +39,7 @@
       st.score += 10 * n * n * Math.min(5, st.combo); K.sfx('clear');
       st.say = n > 1 ? '¡COMBO ×' + n + '!' : st.combo > 1 ? '¡RACHA ' + st.combo + '!' : '¡BIEN!'; st.sayT = 1.4; st.bob = 0.5; if (n > 1 || st.combo > 1) K.pop('art.ui_combo', W / 2, BY + N * CS / 2, 240);
     } else st.combo = 0;
-    K.score(st.score);
+    K.score(st.score, st.t);
   }
   addEventListener('pointerdown', function (e) {
     e.preventDefault(); if (!st.alive) return; var p = cv.toLocal(e.clientX, e.clientY);

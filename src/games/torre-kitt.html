@@ -37,7 +37,7 @@
     }
     st.stack.push({ x: c.x, w: c.w, c: c.c }); st.jump = 0.35;
     st.score = st.stack.length - 1 + st.perfect;
-    K.score(st.score);
+    K.score(st.score, st.t);
     nextBlock();
   }
   addEventListener('pointerdown', function (e) { e.preventDefault(); drop(); });

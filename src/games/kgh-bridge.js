@@ -2,7 +2,10 @@
    Protocolo (postMessage):
      playable -> hub  {type:'kgh:hello', game, v:1}
      hub -> playable  {type:'kgh:init', avatar:SpritePack|null, seed, opts:{sound, mode, rival?}}
-     playable -> hub  {type:'kgh:score', score}            (opcional, en vivo)
+     playable -> hub  {type:'kgh:score', score, t}         (opcional, en vivo; t = ms de partida)
+     playable -> hub  {type:'kgh:track', f}                 (duelo: estado del jugador para el fantasma en directo)
+     hub -> playable  {type:'kgh:ghostlive', nick, f, done} (duelo: fotogramas del rival)
+     opts.ghost = {nick, f, s, img}  opts.startAt  opts.limitMs  opts.live
      playable -> hub  {type:'kgh:end', game, score, durationMs, inputs, seed, stats}
    Sin hub (abierto suelto) arranca solo, con un avatar por defecto. */
 (function () {
@@ -14,10 +17,46 @@
   var startFn = null;
   K.onStart = function (fn) { startFn = fn; };
   function post(m) { try { if (window.parent !== window) window.parent.postMessage(m, '*'); } catch (e) {} }
-  K.score = function (s) { post({ type: 'kgh:score', score: Math.round(s) }); };
+  // ---------- fantasma ----------
+  // Cada partida graba su «fantasma»: el estado del jugador 10 veces por segundo (K.track) y la puntuación en el tiempo.
+  // Con la misma semilla, otro jugador puede ver ese fantasma corriendo a su lado (opts.ghost) o, en un duelo, el del
+  // rival en directo (kgh:ghostlive). El tiempo es el de la partida (segundos), no el reloj.
+  var rec = [], tl = [], lastD = -1, lastScore = 0, lastT = 0;
+  K.track = function (t, a, b, c, force) {
+    if (!K.t0 || (K.ended && !force) || rec.length >= 3000) return;
+    var d = Math.floor(t * 10); if (d === lastD && !force) return; lastD = d;
+    rec.push([d, Math.round(a) || 0, Math.round(b) || 0, Math.round(c) || 0]);
+    if (K.live) post({ type: 'kgh:track', f: rec[rec.length - 1] });
+  };
+  K.score = function (s, t) {
+    s = Math.round(s); lastScore = s; t = typeof t === 'number' ? t : (K.t0 ? (performance.now() - K.t0) / 1000 : 0); lastT = t;
+    var d = Math.floor(t * 10); if (!tl.length || tl[tl.length - 1][0] !== d) tl.push([d, s]); else tl[tl.length - 1][1] = s;
+    if (tl.length > 2000) tl.splice(1, 1);
+    post({ type: 'kgh:score', score: s, t: Math.round(t * 1000) });
+  };
+  K.ghost = null; // { nick, f:[[d,a,b,c]...], s:[[d,score]...], live }
+  K.ghostAt = function (t) {
+    var g = K.ghost; if (!g || !g.f || !g.f.length) return null;
+    var f = g.f, d = t * 10, n = f.length, last = f[n - 1];
+    if (d >= last[0]) return { a: last[1], b: last[2], c: last[3], done: !g.live, end: last[0] / 10, last: last };
+    var lo = 0, hi = n - 1; while (hi - lo > 1) { var m = (lo + hi) >> 1; if (f[m][0] <= d) lo = m; else hi = m; }
+    var A = f[lo], B = f[hi], k = B[0] > A[0] ? Math.max(0, Math.min(1, (d - A[0]) / (B[0] - A[0]))) : 0;
+    // saltos grandes (vuelta de pantalla, cambio de carril brusco) no se interpolan
+    var lerp = function (x, y) { return Math.abs(y - x) > 120 ? (k < 0.5 ? x : y) : x + (y - x) * k; };
+    return { a: lerp(A[1], B[1]), b: lerp(A[2], B[2]), c: lerp(A[3], B[3]), done: false, end: last[0] / 10, last: last };
+  };
+  // etiqueta con el nombre encima del fantasma
+  K.ghostTag = function (ctx, x, y, txt, size) {
+    size = size || 11; ctx.save(); ctx.globalAlpha = 0.9; ctx.font = '900 ' + size + 'px Archivo, system-ui, sans-serif';
+    var w = ctx.measureText(txt).width + size; ctx.fillStyle = 'rgba(14,165,183,.85)';
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x - w / 2, y - size, w, size * 1.7, size); else ctx.rect(x - w / 2, y - size, w, size * 1.7); ctx.fill();
+    ctx.fillStyle = '#FFF6EC'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, x, y - size * 0.15); ctx.restore();
+  };
   K.end = function (score, stats) {
     if (K.ended) return; K.ended = true;
-    var rep = { type: 'kgh:end', game: GAME, score: Math.round(score), durationMs: Math.round(performance.now() - K.t0), inputs: K.inputs, seed: K.seed, stats: stats || {} };
+    if (K.limitTimer) clearTimeout(K.limitTimer);
+    var dEnd = Math.floor((performance.now() - K.t0) / 100); tl.push([Math.max(dEnd, tl.length ? tl[tl.length - 1][0] : 0), Math.round(score)]);
+    var rep = { type: 'kgh:end', game: GAME, score: Math.round(score), durationMs: Math.round(performance.now() - K.t0), inputs: K.inputs, seed: K.seed, stats: stats || {}, ghost: { v: 1, f: rec, s: tl } };
     post(rep);
     if (!K.inHub) showStandaloneEnd(rep.score);
   };
@@ -129,6 +168,8 @@
       ['idle', 'run1', 'run2', 'run3', 'run4', 'jump'].forEach(function (k) { add('pixel.' + k, av.pixel && av.pixel[k]); });
       if (av.palette) K.pal = av.palette;
     }
+    var gh = K.opts && K.opts.ghost;
+    if (gh && gh.img) Object.keys(gh.img).forEach(function (k) { add('ghost.' + k, gh.img[k]); });
     var art = (K.opts && K.opts.art) || {};
     Object.keys(art).forEach(function (k) { if (Array.isArray(art[k])) art[k].forEach(function (u, i) { add('art.' + k + i, u); }); else add('art.' + k, art[k]); });
     return Promise.all(jobs);
@@ -138,8 +179,22 @@
     // con las imágenes ya cargadas, vuelve a pintar la escena de salida (la primera se pintó sin arte)
     try { K.redraw && K.redraw(); } catch (e) {}
     post({ type: 'kgh:ready' });
-    countdown(function () { K.t0 = performance.now(); startFn && startFn(); });
+    // duelo: los dos empiezan a la vez (startAt = hora local en que debe sonar «¡YA!»)
+    var wait = K.opts && K.opts.startAt ? Math.max(0, K.opts.startAt - Date.now() - 1940) : 0;
+    setTimeout(function () {
+      countdown(function () {
+        K.t0 = performance.now(); startFn && startFn();
+        // límite de tiempo (duelo): al acabar, cuenta la puntuación que llevas
+        if (K.opts && K.opts.limitMs) K.limitTimer = setTimeout(function () { if (K.ended) return; banner('¡TIEMPO!'); K.end(lastScore, { tiempo: Math.round(K.opts.limitMs / 1000) }); }, K.opts.limitMs);
+      });
+    }, wait);
   }
+  function banner(txt) {
+    var d = document.createElement('div');
+    d.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:900 72px Archivo,system-ui,sans-serif;color:#F5C542;text-shadow:4px 4px 0 #131210;pointer-events:none;z-index:9';
+    d.textContent = txt; document.body.appendChild(d);
+  }
+  K.banner = banner;
   function countdown(done) {
     var d = document.createElement('div');
     d.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font:900 96px Archivo,system-ui,sans-serif;color:#FFF6EC;text-shadow:4px 4px 0 #131210;pointer-events:none;z-index:9';
@@ -158,9 +213,18 @@
     var m = e.data;
     // teclas que el hub reenvía cuando el foco está fuera del juego
     if (m && m.type === 'kgh:key' && (m.kind === 'keydown' || m.kind === 'keyup')) { try { window.dispatchEvent(new KeyboardEvent(m.kind, { code: String(m.code), key: String(m.key || ''), repeat: !!m.repeat, bubbles: true })); } catch (er) {} return; }
+    if (m && m.type === 'kgh:ghostlive' && Array.isArray(m.f)) {
+      if (!K.ghost) K.ghost = { nick: String(m.nick || 'RIVAL').slice(0, 18), f: [], s: [], live: true };
+      m.f.forEach(function (fr) { if (Array.isArray(fr) && fr.length >= 4 && (!K.ghost.f.length || fr[0] > K.ghost.f[K.ghost.f.length - 1][0])) K.ghost.f.push(fr.map(Number)); });
+      if (m.done) K.ghost.live = false;
+      return;
+    }
     if (!m || m.type !== 'kgh:init') return;
     K.inHub = true; K.avatar = m.avatar || null;
     if (m.opts && m.opts.font && window.FontFace) { try { var ff = new FontFace('Archivo', 'url(' + m.opts.font + ')', { weight: '100 900', stretch: '62% 125%' }); ff.load().then(function (f) { document.fonts.add(f); }); } catch (e) {} } if (typeof m.seed === 'number') K.seed = m.seed >>> 0; K.opts = m.opts || K.opts;
+    var og = K.opts && K.opts.ghost;
+    if (og && (Array.isArray(og.f) || og.live)) K.ghost = { nick: String(og.nick || 'RIVAL').slice(0, 18).toUpperCase(), f: Array.isArray(og.f) ? og.f : [], s: Array.isArray(og.s) ? og.s : [], live: !!og.live };
+    K.live = !!(K.opts && K.opts.live);
     loadImgs(K.avatar).then(go);
   });
   document.addEventListener('DOMContentLoaded', function () {
