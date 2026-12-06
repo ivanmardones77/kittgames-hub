@@ -8,10 +8,11 @@
     "binding": "ASSETS"
   },
   "durable_objects": {
-    "bindings": [{ "name": "MESA", "class_name": "Mesa" }, { "name": "SOCIAL", "class_name": "Social" }]
+    "bindings": [{ "name": "MESA", "class_name": "Mesa" }, { "name": "SOCIAL", "class_name": "Social" }, { "name": "SALA", "class_name": "Sala" }]
   },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["Mesa"] },
-    { "tag": "v2", "new_sqlite_classes": ["Social"] }
+    { "tag": "v2", "new_sqlite_classes": ["Social"] },
+    { "tag": "v3", "new_sqlite_classes": ["Sala"] }
   ]
 }
