@@ -590,7 +590,7 @@ function notifyMsgs() {
   try { localStorage.setItem('kgh.dmnot', String(Math.max(...fresh.map((m) => m.at)))); } catch { /* */ }
   for (const m of fresh.slice(-3)) {
     const p = playerById(m.from); const nick = p?.nick || 'Un amigo';
-    if (m.k === 'duelo') continue; // la invitación a duelo sale en su propia ventana
+    if (m.k === 'duelo' || m.k === 'mesa') continue; // las invitaciones salen en su propia ventana
     const body = m.k === 'sticker' ? 'te ha enviado un sticker' : m.v;
     toast(`${nick}: ${body}`, 'reward');
     systemNotify(nick, body);
@@ -607,7 +607,7 @@ function onSwMessage(m: any) {
   if (m.type === 'kgh:open' && typeof m.url === 'string') { try { location.hash = new URL(m.url).hash || ''; } catch { /* */ } return; }
   if (m.type !== 'kgh:push') return;
   if (m.kind === 'msgs') { if (state.backend?.dm) pollDm(); return; } // el chat ya avisa dentro de la app
-  if (m.kind === 'retos' && String(m.url || '').startsWith('#duelo=')) { if (state.backend?.dm) pollDm(); return; } // sale la ventana del duelo
+  if (m.kind === 'retos' && /^#(duelo|mesa)=/.test(String(m.url || ''))) { if (state.backend?.dm) pollDm(); return; } // sale la ventana del duelo
   if (m.kind === 'amigos') return; // ya sale «X te ha añadido como amigo»
   toast(`${String(m.title || '').slice(0, 40)}: ${String(m.body || '').slice(0, 80)}`, 'reward');
 }
