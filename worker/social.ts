@@ -7,6 +7,9 @@
 //   POST /api/social/inbox           { uid, key, since }     tus mensajes (enviados y recibidos) desde esa hora
 //   GET  /api/social/vapid           clave pública para suscribirse a los avisos (la genera y guarda este objeto)
 //   POST /api/social/push            { uid, key, sub, prefs } activa avisos · { off, endpoint } los quita · { test } envía uno de prueba
+//   POST /api/social/ghost           { uid, key, g, seed, d }  guarda el fantasma de una partida (récords y retos)
+//   GET  /api/social/ghost?u=&g=&s=  fantasma de un jugador en ese juego y semilla
+//   POST /api/social/duel            { uid, key, to, room, game }  invita a un amigo a un duelo en directo (mensaje + aviso)
 // Avisos (Web Push) que salen solos: mensajes, retos recibidos y respondidos, amigos nuevos, récords superados y chat del club.
 import { DurableObject } from 'cloudflare:workers';
 import { friendCode, parseCode } from '../src/lib/friends';
@@ -44,6 +47,7 @@ export class Social extends DurableObject {
       try { sql.exec('ALTER TABLE p ADD COLUMN club TEXT'); } catch { /* ya existe */ }
       sql.exec('CREATE INDEX IF NOT EXISTS p_club ON p(club)');
       sql.exec('CREATE TABLE IF NOT EXISTS c (id TEXT PRIMARY KEY, f TEXT NOT NULL, t TEXT NOT NULL, g TEXT NOT NULL, s INTEGER NOT NULL, at INTEGER NOT NULL)');
+      sql.exec('CREATE TABLE IF NOT EXISTS gh (uid TEXT NOT NULL, g TEXT NOT NULL, seed INTEGER NOT NULL, d TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (uid, g, seed))');
     });
   }
 
@@ -204,6 +208,38 @@ export class Social extends DurableObject {
       sql.exec('INSERT OR REPLACE INTO ps (endpoint, uid, p256dh, auth, prefs, at) VALUES (?, ?, ?, ?, ?, ?)', ep, uid, p256dh, au, prefs, Date.now());
       if ((sql.exec('SELECT COUNT(*) AS n FROM ps WHERE uid = ?', uid).toArray()[0] as any).n > 8) sql.exec('DELETE FROM ps WHERE uid = ? AND endpoint IN (SELECT endpoint FROM ps WHERE uid = ? ORDER BY at ASC LIMIT 1)', uid, uid);
       return json({ ok: true });
+    }
+    if (req.method === 'POST' && path === '/ghost') {
+      const txt = await req.text(); if (txt.length > 90000) return json({ error: 'demasiado grande' }, 413);
+      let b: any; try { b = JSON.parse(txt); } catch { return json({ error: 'json' }, 400); }
+      const uid = await this.auth(b); if (!uid) return json({ error: 'clave' }, 403);
+      const g = typeof b.g === 'string' && /^[a-z0-9-]{2,40}$/.test(b.g) ? b.g : ''; const seed = Number(b.seed) >>> 0;
+      const d = b.d; if (!g || !d || !Array.isArray(d.f) || d.f.length > 3000 || (d.s && (!Array.isArray(d.s) || d.s.length > 2000))) return json({ error: 'datos' }, 400);
+      const ok = (r: any, n: number) => Array.isArray(r) && r.length === n && r.every((v: any) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e9);
+      if (!d.f.every((r: any) => ok(r, 4)) || !(d.s || []).every((r: any) => ok(r, 2))) return json({ error: 'datos' }, 400);
+      sql.exec('INSERT OR REPLACE INTO gh (uid, g, seed, d, at) VALUES (?, ?, ?, ?, ?)', uid, g, seed, JSON.stringify({ v: 1, f: d.f, s: d.s || [] }), Date.now());
+      // como mucho 40 fantasmas por jugador (se borran los más antiguos)
+      sql.exec('DELETE FROM gh WHERE uid = ? AND rowid IN (SELECT rowid FROM gh WHERE uid = ? ORDER BY at DESC LIMIT -1 OFFSET 40)', uid, uid);
+      return json({ ok: true });
+    }
+    if (req.method === 'GET' && path === '/ghost') {
+      const u = String(url.searchParams.get('u') || '').slice(0, 80), g = String(url.searchParams.get('g') || '').slice(0, 40), seed = Number(url.searchParams.get('s')) >>> 0;
+      const row = sql.exec('SELECT d FROM gh WHERE uid = ? AND g = ? AND seed = ?', u, g, seed).toArray()[0] as any;
+      return row ? json({ d: JSON.parse(row.d) }) : json({ error: 'no hay' }, 404);
+    }
+    if (req.method === 'POST' && path === '/duel') {
+      const txt = await req.text(); if (txt.length > 2000) return json({ error: 'demasiado grande' }, 413);
+      let b: any; try { b = JSON.parse(txt); } catch { return json({ error: 'json' }, 400); }
+      const uid = await this.auth(b); if (!uid) return json({ error: 'clave' }, 403);
+      const to = typeof b.to === 'string' ? b.to.slice(0, 80) : ''; const room = typeof b.room === 'string' && /^[a-z0-9]{6,24}$/.test(b.room) ? b.room : '';
+      const g = typeof b.game === 'string' && /^[a-z0-9-]{2,40}$/.test(b.game) ? b.game : '';
+      if (!to || !room || !g || to === uid) return json({ error: 'datos' }, 400);
+      const now = Date.now();
+      const n = (sql.exec("SELECT COUNT(*) AS n FROM m WHERE f = ? AND k = 'duelo' AND at > ?", uid, now - 60000).toArray()[0] as any).n;
+      if (n >= 6) return json({ error: 'espera un poco' }, 429);
+      sql.exec('INSERT OR IGNORE INTO m (id, f, t, k, v, at) VALUES (?, ?, ?, ?, ?, ?)', 'du_' + room, uid, to, 'duelo', room + '|' + g, now);
+      this.notify(to, 'retos', { title: `${this.nickOf(uid)} te reta a un duelo en directo`, body: `${gname(g)} · ahora mismo. ¡Entra antes de 2 minutos!`, url: '#duelo=' + room + ':' + g, tag: 'duelo' + uid.slice(-8) });
+      return json({ ok: true, at: now });
     }
     if (req.method === 'GET' && path === '/players') {
       const now = Date.now();
