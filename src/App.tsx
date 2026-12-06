@@ -48,6 +48,7 @@ export default function App() {
       else if (k === 'chat') setStack([{ s: 'home' }, { s: 'amigos', p: { chat: m![2] } }]);
       else if (k === 'amigos') setStack([{ s: 'home' }, { s: 'amigos' }]);
       else if (k === 'retos') setStack([{ s: 'home' }, { s: 'social', p: { tab: 'retos' } }]);
+      else if (k === 'club') setStack([{ s: 'home' }, { s: 'social', p: { tab: 'clubs' } }]);
       else if (k === 'juego' && GAME[m![2]]) { setStack([{ s: 'home' }]); setGameSheet(m![2]); }
     };
     run(); window.addEventListener('hashchange', run);
