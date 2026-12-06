@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Search, Lock, Trophy, Swords, Ticket, Target, Radio, ChevronRight } from 'lucide-react';
-import { useStore, isUnlocked, challengeViews, leagueBoard, activeTournaments, tournamentBoard, allPlayers, passTier, friendsOf, friendsBoard, isActive, bigRival, unreadFrom, unreadTotal, allMsgs } from '../lib/store';
+import { useStore, missionsReady, incomingTrades, ownedStickers, isUnlocked, challengeViews, leagueBoard, activeTournaments, tournamentBoard, allPlayers, passTier, friendsOf, friendsBoard, isActive, bigRival, unreadFrom, unreadTotal, allMsgs } from '../lib/store';
 import { UserPlus, Zap, MapPin } from 'lucide-react';
 import { openDuelSheet } from '../lib/duel';
 import { GAMES, GameDef, GAME } from '../lib/games';
@@ -10,7 +10,9 @@ import { Ico } from '../components/Ico';
 import { Avatar, cx, H, Label, Price, BotTag, CoinIcon } from '../components/ui';
 import { Nav } from '../components/shell';
 import { fmt, fmtLeft, hashStr } from '../lib/rng';
-import { divisionOf, dailyMissions, PASS_TIERS, bazaarWeek, SEASON } from '../lib/economy';
+import { divisionOf, PASS_TIERS, bazaarWeek, SEASON } from '../lib/economy';
+import { currentEvent } from '../lib/missions';
+import { ALBUM_IDS } from '../lib/album';
 import { DNA } from '../lib/avatar/dna';
 import { ITEM } from '../lib/avatar/catalog';
 
@@ -54,8 +56,8 @@ export function Home({ go, openGame }: { go: (n: Nav) => void; openGame: (id: st
   useEffect(() => { const t = setInterval(() => setSlide((s) => (s + 1) % 4), 6000); return () => clearInterval(t); }, []);
   const jackpot = useJackpot(now);
   const toPlay = chals.filter((c) => c.status === 'toplay').length;
-  const mdefs = dailyMissions(w.missions.day);
-  const mdone = w.missions.list.filter((m) => { const d = mdefs.find((x) => x.id === m.id); return d && m.prog >= d.goal; }).length;
+  const mready = useStore((s) => missionsReady(s));
+  const albumLine = useStore((s) => { const pk = (s.wallet?.packs?.b || 0) + (s.wallet?.packs?.g || 0); const inc = incomingTrades(s).length; return inc ? `${inc} cambio${inc > 1 ? 's' : ''}` : pk ? `${pk} sobre${pk > 1 ? 's' : ''}` : `${ALBUM_IDS.filter((id) => ownedStickers(s).has(id)).length}/${ALBUM_IDS.length}`; });
   const myLp = league.find((r) => r.p.uid === me.uid)?.lp || 0; const div = divisionOf(myLp);
 
   // Los juegos de MundiCash van solo en su pestaña (no salen en «Todos» ni en el resto); ahí se irán subiendo más.
@@ -122,14 +124,15 @@ export function Home({ go, openGame }: { go: (n: Nav) => void; openGame: (id: st
     </div>
 
     {/* Tres accesos */}
-    <div className="grid grid-cols-3 gap-2 mt-5 mb-3">
+    <div className="grid grid-cols-4 gap-2 mt-5 mb-3">
       {[
-        { icon: <Ico name="target" size={34} />, t: 'Misiones', v: `${mdone}/3`, c: '#E8B71A', a: () => go({ s: 'misiones' }) },
+        { icon: <Ico name="target" size={34} />, t: 'Misiones', v: mready ? `${mready} por recoger` : currentEvent(now).def.name, c: '#E8B71A', a: () => go({ s: 'misiones' }) },
         { icon: <Ico name="swords" size={34} />, t: 'Retos', v: toPlay ? `${toPlay} nuevos` : 'Retar', c: '#F2A0A0', a: () => go({ s: 'social', p: { tab: 'retos' } }) },
+        { icon: <span className="text-[30px] leading-[34px]">🎴</span>, t: 'Álbum', v: albumLine, c: '#C9A7E8', a: () => go({ s: 'album' }) },
         { icon: <Ico name="ticket" size={34} />, t: 'Pase', v: `Nv ${tier}`, c: '#0EA5B7', a: () => go({ s: 'pase' }) },
       ].map((m) => <button key={m.t} onClick={m.a} className="brut hard-sm lift p-2.5 text-left text-[#131210]" style={{ background: m.c }}>
         <div className="flex items-center justify-between">{m.icon}<ChevronRight size={14} /></div>
-        <div className="font-display font-black uppercase text-[14px] mt-1 leading-none">{m.t}</div><div className="mono text-[10px] mt-0.5">{m.v}</div>
+        <div className="font-display font-black uppercase text-[14px] mt-1 leading-none">{m.t}</div><div className="mono text-[10px] mt-0.5 truncate">{m.v}</div>
       </button>)}
     </div>
 
@@ -221,7 +224,7 @@ function FriendsStrip({ go }: { go: (n: Nav) => void }) {
   const toPlay = chals.filter((c) => c.status === 'toplay' && c.rival && ids.has(c.rival.uid));
   const sorted = [...friends].sort((a, b) => (unreadBy[b.uid] || 0) - (unreadBy[a.uid] || 0) || Number(act.has(b.uid)) - Number(act.has(a.uid)));
   const fromNick = lastIn ? friends.find((f) => f.uid === lastIn.from)?.nick : '';
-  const line = unread && fromNick ? `${unread === 1 ? 'Mensaje nuevo' : `${unread} mensajes nuevos`} · ${fromNick}: ${lastIn!.k === 'sticker' ? 'sticker' : lastIn!.k === 'duelo' ? 'te reta a un duelo' : lastIn!.k === 'mesa' ? 'te invita a su mesa' : lastIn!.v}`
+  const line = unread && fromNick ? `${unread === 1 ? 'Mensaje nuevo' : `${unread} mensajes nuevos`} · ${fromNick}: ${lastIn!.k === 'sticker' ? 'sticker' : lastIn!.k === 'duelo' ? 'te reta a un duelo' : lastIn!.k === 'mesa' ? 'te invita a su mesa' : lastIn!.k === 'cambio' ? 'te propone un cambio' : lastIn!.v}`
     : toPlay.length ? `Te toca contra ${toPlay[0].rival!.nick}${toPlay.length > 1 ? ` y ${toPlay.length - 1} más` : ''}`
     : rival ? `Tu gran rival: ${rival.p.nick} (${rival.h.w}-${rival.h.l})`
     : friends.length ? `Vas ${pos}º de ${friends.length + 1} en la liga entre amigos` : 'Añade amigos con un código y retaos';

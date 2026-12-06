@@ -26,6 +26,7 @@ import { Nav } from '../components/shell';
 import { fmt, newSeed } from '../lib/rng';
 import { activeTournaments } from '../lib/tournaments';
 import { duelState, useDuel, onRivalFrames, duelScore, duelEnd, duelPlaying, duelLeave, botScoreAt, quickDuel, inviteFriend, cancelDuel, DuelState } from '../lib/duel';
+import { BetChips } from './Bets';
 import { GhostData, GhostSpec, cleanGhost, fetchGhost, ghostScoreAt, saveLocalGhost, uploadGhost } from '../lib/ghosts';
 
 export const GAME_SRC: Record<string, string> = { 'kitt-run': kittRun, 'turbo-kitt': turboKitt, 'pixel-salto': pixelSalto, 'torre-kitt': torreKitt, 'bloques-kitt': bloquesKitt };
@@ -62,15 +63,16 @@ function RunLoader({ dna, pack, p, title, sub }: { dna: any; pack: SpritePack | 
 
 export const withBridge = (html: string) => html.replace('/*KGH_BRIDGE*/', bridge.replace(/<\/script/gi, '<\\/script'));
 
-export function RivalPicker({ open, onClose, onPick, game }: { open: boolean; onClose: () => void; onPick: (uid: string) => void; game?: string }) {
+export function RivalPicker({ open, onClose, onPick, game }: { open: boolean; onClose: () => void; onPick: (uid: string, bet: number) => void; game?: string }) {
   const ps = useStore((s) => allPlayers(s)); const me = useStore((s) => s.me); const online = useStore((s) => s.online);
-  const [q, setQ] = useState('');
+  const [q, setQ] = useState(''); const [bet, setBet] = useState(0);
   const fr = useStore((s) => friendIds(s));
   const list = ps.filter((p) => p.uid !== me?.uid && (!q || p.nick.toLowerCase().includes(q.toLowerCase()))).sort((a, b) => Number(fr.includes(b.uid)) - Number(fr.includes(a.uid)) || Number(!!a.bot) - Number(!!b.bot));
   return <Sheet open={open} onClose={onClose} title="¿A quién retas?">
+    <BetChips value={bet} onChange={setBet} className="mb-3" />
     <label className="flex items-center gap-2 brut bg-bg2 px-3 h-11 mb-3"><Search size={16} /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Busca por nombre" className="bg-transparent flex-1 outline-none font-serif" aria-label="Buscar jugador" /></label>
     <div className="flex flex-col gap-2">{list.slice(0, 40).map((p) => (
-      <button key={p.uid} onClick={() => onPick(p.uid)} className="brut bg-card p-2 flex items-center gap-3 text-left lift">
+      <button key={p.uid} onClick={() => onPick(p.uid, bet)} className="brut bg-card p-2 flex items-center gap-3 text-left lift">
         <Avatar dna={p.dna} size={40} />
         <div className="flex-1 min-w-0"><div className="font-display font-black truncate">{p.nick}{p.bot && <BotTag />}{fr.includes(p.uid) && <span className="ml-2 mono text-[9px] px-1 bg-lila text-[#131210]">AMIGO</span>}{online.some((o) => o.uid === p.uid) && <span className="ml-2 mono text-[9px] text-[#22C55E]">● EN LÍNEA</span>}</div>
           <div className="mono text-[10px] text-ink2">Nivel {p.level}{game && p.best[game] ? ` · mejor ${fmt(p.best[game].s)}` : ''}</div></div>
@@ -279,7 +281,7 @@ export function PlayScreen({ p, go, back }: { p: { game: string; seed?: number; 
       {result && isDuel && <DuelResult g={g.id} rep={result.rep} res={result.res} duel={duel} live={live} onBack={back} />}
       {result && !isDuel && <ResultPanel g={g.id} rep={result.rep} res={result.res} ctx={ctx} onAgain={() => again(false)} onGhost={ghost ? () => again(true) : undefined} ghostNick={ghost?.nick} onBack={back} onChallenge={() => setPicker(true)} go={go} />}
     </div>
-    <RivalPicker open={picker} onClose={() => setPicker(false)} game={p.game} onPick={(uid) => { setPicker(false); if (result) { sendChallenge(p.game, result.rep.seed, result.rep.score, uid, '¿Lo superas?'); const bu = getState().backend?.uid; if (bu) uploadGhost(bu, p.game, result.rep.seed); } }} />
+    <RivalPicker open={picker} onClose={() => setPicker(false)} game={p.game} onPick={(uid, bet) => { setPicker(false); if (result) { sendChallenge(p.game, result.rep.seed, result.rep.score, uid, bet ? `Me juego ${bet} monedas` : '¿Lo superas?', bet); const bu = getState().backend?.uid; if (bu) uploadGhost(bu, p.game, result.rep.seed); } }} />
   </div>;
 }
 
@@ -429,6 +431,7 @@ function ResultPanel({ g, rep, res, ctx, onAgain, onGhost, ghostNick, onBack, on
         <div className="brut bg-card p-2"><div className="mono text-[11px] text-ink2">PUESTO</div><div className="font-display font-black text-xl">{res.rankAfter ? `${res.rankAfter}º` : '—'}</div></div>
       </div>
       {rep.stats && Object.keys(rep.stats).length > 0 && <div className="flex flex-wrap gap-2 mb-4">{Object.entries(rep.stats).slice(0, 4).map(([k, v]) => <span key={k} className="mono text-[11px] brut bg-bg2 px-2 py-1">{STAT_LABEL[k] || k}: {String(v)}</span>)}</div>}
+      {res.chalOutcome === 'pending' && (ctx as any).bet ? <p className="font-serif mb-1">💰 Apuesta de {fmt((ctx as any).bet)} monedas en juego.</p> : null}
       {res.chalOutcome === 'pending' && <p className="font-serif text-ink2 mb-3">Reto enviado. Cuando tu rival juegue con la misma semilla, verás el resultado en Social › Retos.</p>}
       <div className="flex flex-col gap-2">
         {onGhost && <Btn onClick={onGhost}><Ghost size={16} />Otra vez contra {ghostNick === 'TU RÉCORD' ? 'tu récord' : `el fantasma de ${ghostNick}`}</Btn>}

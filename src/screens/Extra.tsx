@@ -1,9 +1,11 @@
 import { Ico } from '../components/Ico';
-import React from 'react';
+import React, { useState } from 'react';
 import { Lock, Check, Gift, Flame, Info } from 'lucide-react';
 import { AvisosSettings } from './Avisos';
-import { useStore, claimPass, passTier, buyPremiumPass, claimMission, buyGems, buyCoins, setTheme, setSound, setTestAll, resetAll, devMode } from '../lib/store';
-import { PASS_TIERS, PASS_XP, PASS_PRICE_GEMS, passReward, SEASON, dailyMissions, GEM_PACKS, COIN_PACKS, STREAK } from '../lib/economy';
+import { useStore, claimPass, passTier, buyPremiumPass, claimMission, missionsReady, buyGems, buyCoins, setTheme, setSound, setTestAll, resetAll, devMode } from '../lib/store';
+import { PASS_TIERS, PASS_XP, PASS_PRICE_GEMS, passReward, SEASON, GEM_PACKS, COIN_PACKS, STREAK, Reward } from '../lib/economy';
+import { dailyMissions, currentEvent, SEASON_MISSIONS, MissionDef, rewardLine } from '../lib/missions';
+import { Tabs } from '../components/ui';
 import { ITEM } from '../lib/avatar/catalog';
 import { Avatar, Btn, H, Label, Bar, Price, Sticker, cx, Card, GemIcon, CoinIcon } from '../components/ui';
 import { Nav } from '../components/shell';
@@ -46,21 +48,63 @@ export function Pase() {
   </div>;
 }
 
+function RewardTag({ r }: { r: Reward }) {
+  return <span className="flex items-center gap-1 flex-wrap justify-end">
+    {r.coins ? <Price coins={r.coins} size={12} /> : null}{r.gems ? <Price gems={r.gems} size={12} /> : null}
+    {r.pack ? <span className="mono text-[10px] brut bg-lila text-[#131210] px-1">🎴×{r.pack}</span> : null}
+    {r.gpack ? <span className="mono text-[10px] brut bg-mostaza text-[#131210] px-1">🎴 DORADO×{r.gpack}</span> : null}
+  </span>;
+}
+function MissionRow({ d, prog, claimed, onClaim }: { d: MissionDef; prog: number; claimed: boolean; onClaim: () => void }) {
+  const done = prog >= d.goal;
+  return <div className={cx('brut p-3', done && !claimed ? 'bg-mostaza text-[#131210] hard-sm' : 'bg-card')}>
+    <div className="flex items-start justify-between gap-2 mb-2"><div className="font-display font-black uppercase leading-tight">{d.text}</div><RewardTag r={d.reward} /></div>
+    <div className="flex items-center gap-3"><Bar value={prog} max={d.goal} className="flex-1" /><span className="mono text-[11px] tabular-nums">{fmt(Math.min(prog, d.goal))}/{fmt(d.goal)}</span>
+      {claimed ? <span className="mono text-[11px] flex items-center gap-1"><Check size={14} />Hecho</span> : <Btn onClick={onClaim} disabled={!done}>Recoger</Btn>}</div>
+  </div>;
+}
+
 export function Misiones() {
   const w = useStore((s) => s.wallet)!; const now = useStore((s) => s.now);
+  const [tab, setTab] = useState<'day' | 'ev' | 'season'>('day');
   const defs = dailyMissions(w.missions.day);
+  const ev = currentEvent(now); const evp = w.ev && w.ev.k === ev.key ? w.ev : { k: ev.key, prog: {}, claimed: [] as string[] };
+  const sm = w.sm || { k: '', prog: {}, claimed: [] as string[] };
+  const ready = useStore((s) => missionsReady(s));
+  const nDay = w.missions.list.filter((m) => { const d = defs.find((x) => x.id === m.id); return d && !m.claimed && m.prog >= d.goal; }).length;
+  const nEv = ev.def.missions.filter((d) => (evp.prog[d.id] || 0) >= d.goal && !evp.claimed.includes(d.id)).length;
+  const nSe = SEASON_MISSIONS.filter((d) => (sm.prog[d.id] || 0) >= d.goal && !sm.claimed.includes(d.id)).length;
+  const allEv = ev.def.missions.every((d) => evp.claimed.includes(d.id));
   return <div className="max-w-[560px] mx-auto px-3 pb-28 pt-3">
-    <div className="mono text-[10px] text-ink2">NUEVAS EN {fmtLeft(endOfDay().getTime() - now).toUpperCase()}</div>
-    <h1 className="font-display font-black uppercase text-[40px] leading-none mb-4">Misiones</h1>
-    <div className="flex flex-col gap-3 mb-6">{w.missions.list.map((m) => { const d = defs.find((x) => x.id === m.id); if (!d) return null; const done = m.prog >= d.goal;
-      return <div key={m.id} className={cx('brut p-3', done && !m.claimed ? 'bg-mostaza text-[#131210] hard-sm' : 'bg-card')}>
-        <div className="flex items-center justify-between gap-2 mb-2"><div className="font-display font-black uppercase leading-tight">{d.text}</div><Price coins={d.coins} size={13} /></div>
-        <div className="flex items-center gap-3"><Bar value={m.prog} max={d.goal} className="flex-1" /><span className="mono text-[11px]">{Math.min(m.prog, d.goal)}/{d.goal}</span>
-          {m.claimed ? <span className="mono text-[11px] flex items-center gap-1"><Check size={14} />Hecho</span> : <Btn onClick={() => claimMission(m.id)} disabled={!done}>Recoger</Btn>}</div>
-      </div>; })}</div>
-    <H n="R" right={<span className="mono text-[11px] flex items-center gap-1"><Ico name="flame" size={18} />{w.streak.count} días</span>}>Racha diaria</H>
-    <div className="grid grid-cols-7 gap-1.5">{STREAK.map((r, i) => { const day = ((w.streak.count - 1) % 7); return <div key={i} className={cx('brut p-1 flex flex-col items-center gap-1', i <= day ? 'bg-accent text-accentInk' : 'bg-card')}><span className="mono text-[9px]">D{i + 1}</span>{r.gems ? <GemIcon size={16} /> : <CoinIcon size={16} />}<span className="mono text-[9px]">{r.gems || r.coins}</span></div>; })}</div>
-    <p className="font-serif text-ink2 text-[14px] mt-2">Entra cada día para no perder la racha. El día 7 da 20 gemas.</p>
+    <h1 className="font-display font-black uppercase text-[40px] leading-none mb-1">Misiones</h1>
+    <div className="mono text-[11px] text-ink2 mb-3">{ready ? `${ready} premio${ready > 1 ? 's' : ''} por recoger` : 'Completa misiones para ganar monedas, gemas y sobres de stickers'}</div>
+    <Tabs value={tab} onChange={setTab} className="mb-4" items={[{ id: 'day', label: 'Diarias', badge: nDay }, { id: 'ev', label: 'Evento', badge: nEv + (allEv && !evp.claimed.includes('prize') ? 1 : 0) }, { id: 'season', label: 'Temporada', badge: nSe }]} />
+    {tab === 'day' && <>
+      <div className="mono text-[10px] text-ink2 mb-2">NUEVAS EN {fmtLeft(endOfDay().getTime() - now).toUpperCase()}</div>
+      <div className="flex flex-col gap-3 mb-6">{w.missions.list.map((m) => { const d = defs.find((x) => x.id === m.id); if (!d) return null;
+        return <MissionRow key={m.id} d={d} prog={m.prog} claimed={m.claimed} onClaim={() => claimMission(m.id, 'day')} />; })}</div>
+      <H n="R" right={<span className="mono text-[11px] flex items-center gap-1"><Ico name="flame" size={18} />{w.streak.count} días</span>}>Racha diaria</H>
+      <div className="grid grid-cols-7 gap-1.5">{STREAK.map((r, i) => { const day = ((w.streak.count - 1) % 7); return <div key={i} className={cx('brut p-1 flex flex-col items-center gap-1', i <= day ? 'bg-accent text-accentInk' : 'bg-card')}><span className="mono text-[9px]">D{i + 1}</span>{r.gems ? <GemIcon size={16} /> : <CoinIcon size={16} />}<span className="mono text-[9px]">{r.gems || r.coins}</span></div>; })}</div>
+      <p className="font-serif text-ink2 text-[14px] mt-2">Entra cada día para no perder la racha. El día 7 da 20 gemas.</p>
+    </>}
+    {tab === 'ev' && <>
+      <div className="brut hard p-4 mb-4 relative overflow-hidden" style={{ background: ev.def.color, color: ev.def.ink }}>
+        <div className="mono text-[10px] opacity-85">EVENTO · TERMINA EN {fmtLeft(ev.end - now).toUpperCase()}</div>
+        <div className="font-display font-black uppercase text-[28px] leading-none mt-1">{ev.def.name}</div>
+        <p className="font-serif text-[14px] mt-1 opacity-90">{ev.def.desc}</p>
+        <div className="mt-3 flex items-center gap-2 mono text-[11px]">PREMIO FINAL: <span className="brut bg-[#131210] text-[#F5C542] px-2 py-0.5">{rewardLine(ev.def.prize)}</span></div>
+      </div>
+      <div className="flex flex-col gap-3 mb-4">{ev.def.missions.map((d) => <MissionRow key={d.id} d={d} prog={evp.prog[d.id] || 0} claimed={evp.claimed.includes(d.id)} onClaim={() => claimMission(d.id, 'ev')} />)}</div>
+      <div className={cx('brut p-3 flex items-center gap-3', allEv && !evp.claimed.includes('prize') ? 'bg-mostaza text-[#131210] hard-sm' : 'bg-card')}>
+        <Gift size={28} /><div className="flex-1"><div className="font-display font-black uppercase leading-none">Premio del evento</div><div className="mono text-[10px] mt-1">{rewardLine(ev.def.prize)} · completa las 3</div></div>
+        {evp.claimed.includes('prize') ? <span className="mono text-[11px] flex items-center gap-1"><Check size={14} />Hecho</span> : <Btn disabled={!allEv} onClick={() => claimMission('prize', 'ev')}>Recoger</Btn>}
+      </div>
+      <p className="mono text-[10px] text-ink2 mt-3">Siguiente evento: {ev.next.name}. Cada evento dura 3 días.</p>
+    </>}
+    {tab === 'season' && <>
+      <div className="mono text-[10px] text-ink2 mb-2">{SEASON.name.toUpperCase()} · TERMINA EN {fmtLeft(SEASON.ends.getTime() - now).toUpperCase()}</div>
+      <div className="flex flex-col gap-3">{SEASON_MISSIONS.map((d) => <MissionRow key={d.id} d={d} prog={sm.prog[d.id] || 0} claimed={sm.claimed.includes(d.id)} onClaim={() => claimMission(d.id, 'season')} />)}</div>
+    </>}
   </div>;
 }
 

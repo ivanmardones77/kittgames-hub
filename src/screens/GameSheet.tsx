@@ -65,6 +65,6 @@ export function GameSheet({ id, onClose, go }: { id: string | null; onClose: () 
         </div>))}</div>
       <button onClick={() => { onClose(); go({ s: 'social', p: { tab: 'ranking', game: g.id } }); }} className="mono text-[11px] text-accent mt-2 flex items-center gap-1"><Trophy size={12} />Ranking completo</button>
     </>}
-    <RivalPicker open={picker} onClose={() => setPicker(false)} game={g.id} onPick={(uid) => { setPicker(false); onClose(); go({ s: 'play', p: { game: g.id, seed: newSeed(), ctx: { type: 'chal-send', to: uid, msg: '¿Lo superas?' } } }); }} />
+    <RivalPicker open={picker} onClose={() => setPicker(false)} game={g.id} onPick={(uid, bet) => { setPicker(false); onClose(); go({ s: 'play', p: { game: g.id, seed: newSeed(), ctx: { type: 'chal-send', to: uid, msg: bet ? `Me juego ${bet} monedas` : '¿Lo superas?', bet } } }); }} />
   </Sheet>;
 }

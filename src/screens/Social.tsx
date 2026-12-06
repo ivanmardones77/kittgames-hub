@@ -1,6 +1,9 @@
 import { Ico } from '../components/Ico';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Swords, Clock, Trophy, Users, Plus, Send, LogOut, Crown, ChevronUp, ChevronDown } from 'lucide-react';
+import { warView, fetchWar } from '../lib/store';
+import { WAR_CHEST, WAR_CONSOLATION, WAR_PTS } from '../lib/war';
+import { rewardLine } from '../lib/missions';
 import { useStore, challengeViews, gameBoard, leagueBoard, tournamentBoard, clubBoard, enterTournament, claimTournament, claimableTournaments, allClubs, joinClub, createClub, sendChat, clubChat, playerById, getState } from '../lib/store';
 import { activeTournaments, pastTournaments, Tournament } from '../lib/tournaments';
 import { GAME, PLAYABLES } from '../lib/games';
@@ -11,6 +14,7 @@ import { Cover } from '../components/Cover';
 import { Avatar, Btn, Tabs, H, Label, Card, BotTag, Empty, Price, cx, Sheet, Sticker } from '../components/ui';
 import { Nav } from '../components/shell';
 import { RivalPicker } from './Play';
+import { PlayChalButton, BetTag, BetChips } from './Bets';
 import { fmt, fmtLeft, newSeed, endOfWeek } from '../lib/rng';
 
 type Tab = 'retos' | 'torneos' | 'ranking' | 'ligas' | 'clubs';
@@ -34,12 +38,12 @@ export function Social({ go, p }: { go: (n: Nav) => void; p?: { tab?: Tab; game?
 function Retos({ go }: { go: (n: Nav) => void }) {
   const views = useStore((s) => challengeViews(s)); const me = useStore((s) => s.me)!;
   const [pickGame, setPickGame] = useState(false); const [game, setGame] = useState<string | null>(null);
-  const label = { pending: 'Esperando', toplay: 'Te toca', win: 'Ganado', lose: 'Perdido', tie: 'Empate' } as const;
-  const color = { pending: 'bg-bg2', toplay: 'bg-mostaza text-[#131210]', win: 'bg-[#1F6B45] text-[#FFF6EC]', lose: 'bg-[#B3200C] text-white', tie: 'bg-lila text-[#131210]' } as const;
+  const label = { pending: 'Esperando', toplay: 'Te toca', win: 'Ganado', lose: 'Perdido', tie: 'Empate', expired: 'Caducado' } as const;
+  const color = { pending: 'bg-bg2', toplay: 'bg-mostaza text-[#131210]', win: 'bg-[#1F6B45] text-[#FFF6EC]', lose: 'bg-[#B3200C] text-white', tie: 'bg-lila text-[#131210]', expired: 'bg-bg2 opacity-60' } as const;
   return <>
     <Card className="p-4 mb-4"><div className="flex items-center gap-3">
       <div className="flex -space-x-3"><Avatar dna={me.dna} size={52} className="brut" /><div className="w-[52px] h-[52px] brut bg-accent text-accentInk flex items-center justify-center font-display font-black">VS</div></div>
-      <div className="flex-1"><div className="font-display font-black uppercase leading-none">Reta a quien quieras</div><p className="font-serif text-[14px] text-ink2">Juegas tú primero; tu rival juega la misma partida (misma semilla). Ganar un reto: +120 monedas.</p></div>
+      <div className="flex-1"><div className="font-display font-black uppercase leading-none">Reta a quien quieras</div><p className="font-serif text-[14px] text-ink2">Juegas tú primero; tu rival juega la misma partida (misma semilla). Ganar un reto: +120 monedas. Puedes apostar 50, 100 o 500: quien gana se lo lleva todo.</p></div>
     </div><Btn className="w-full mt-3" onClick={() => setPickGame(true)}><Swords size={16} />Nuevo reto</Btn></Card>
     <H n="R">Tus retos</H>
     {views.length === 0 && <Empty>Aún no tienes retos. Lanza uno o espera a que alguien te rete.</Empty>}
@@ -47,18 +51,18 @@ function Retos({ go }: { go: (n: Nav) => void }) {
       <div key={v.c.id} className="brut bg-card p-2.5 flex items-center gap-3">
         <div className="relative"><Avatar dna={v.rival?.dna || me.dna} size={46} /><Cover id={v.c.game} dna={me.dna} level={me.level} px={60} className="absolute -bottom-1 -right-1 w-6 h-6 border-2 border-[#131210]" /></div>
         <div className="flex-1 min-w-0">
-          <div className="font-display font-black truncate">{v.dir === 'in' ? 'De ' : 'A '}{v.rival?.nick || 'Jugador'}{v.rival?.bot && <BotTag />}</div>
+          <div className="font-display font-black truncate">{v.dir === 'in' ? 'De ' : 'A '}{v.rival?.nick || 'Jugador'}{v.rival?.bot && <BotTag />}<BetTag c={v.c} /></div>
           <div className="mono text-[10px] text-ink2 truncate">{GAME[v.c.game]?.name} · {v.dir === 'in' ? `marca ${fmt(v.c.s)}` : `tu marca ${fmt(v.c.s)}`}{v.theirs !== undefined && v.dir === 'out' ? ` · suya ${fmt(v.theirs)}` : ''}{v.mine !== undefined && v.dir === 'in' ? ` · tuya ${fmt(v.mine)}` : ''}</div>
           {v.c.msg && <div className="font-serif text-[13px] italic truncate">«{v.c.msg}»</div>}
         </div>
         {v.status === 'toplay'
-          ? <Btn onClick={() => go({ s: 'play', p: { game: v.c.game, seed: v.c.seed, ctx: { type: 'chal-answer', chal: v.c } } })}>Jugar</Btn>
+          ? <PlayChalButton v={v} go={go} />
           : <span className={cx('mono text-[10px] px-2 py-1 border-2 border-line', color[v.status])}>{label[v.status]}</span>}
       </div>))}</div>
     <Sheet open={pickGame} onClose={() => setPickGame(false)} title="Elige el juego">
       <div className="grid grid-cols-3 gap-2">{PLAYABLES.map((g) => <button key={g.id} onClick={() => { setGame(g.id); setPickGame(false); }} className="brut bg-card p-1 lift"><Cover id={g.id} dna={me.dna} level={me.level} px={120} className="" /><div className="mono text-[10px] mt-1">{g.name}</div></button>)}</div>
     </Sheet>
-    <RivalPicker open={!!game} game={game || undefined} onClose={() => setGame(null)} onPick={(uid) => { const gid = game!; setGame(null); go({ s: 'play', p: { game: gid, seed: newSeed(), ctx: { type: 'chal-send', to: uid, msg: '¿Lo superas?' } } }); }} />
+    <RivalPicker open={!!game} game={game || undefined} onClose={() => setGame(null)} onPick={(uid, bet) => { const gid = game!; setGame(null); go({ s: 'play', p: { game: gid, seed: newSeed(), ctx: { type: 'chal-send', to: uid, msg: bet ? `Me juego ${bet} monedas` : '¿Lo superas?', bet } } }); }} />
   </>;
 }
 
@@ -165,7 +169,7 @@ function Clubs({ go }: { go: (n: Nav) => void }) {
   const mine = ranked.find((c) => c.id === me.club);
   if (mine) return <ClubView club={mine} rank={ranked.indexOf(mine) + 1} lpOf={lpOf} go={go} />;
   return <>
-    <Card className="p-4 mb-4"><div className="font-display font-black uppercase">Únete a un club</div><p className="font-serif text-ink2 text-[14px] mb-3">Los clubs compiten en la Copa de clubs y tienen su chat. Crear uno cuesta 500 monedas.</p><Btn onClick={() => setCreate(true)}><Plus size={16} />Crear club</Btn></Card>
+    <Card className="p-4 mb-4"><div className="font-display font-black uppercase">Únete a un club</div><p className="font-serif text-ink2 text-[14px] mb-3">Los clubs compiten cada semana en la guerra de clubes (el club ganador se lleva un cofre), juegan la Copa de clubs y tienen su chat. Crear uno cuesta 500 monedas.</p><Btn onClick={() => setCreate(true)}><Plus size={16} />Crear club</Btn></Card>
     <div className="flex flex-col gap-2">{ranked.map((c, i) => <div key={c.id} className="brut bg-card p-2.5 flex items-center gap-3">
       <span className="font-display font-black w-5">{i + 1}</span>
       <div className="w-11 h-11 brut flex items-center justify-center font-display font-black text-xl text-[#131210]" style={{ background: BG[c.color] }}>{c.emblem}</div>
@@ -201,6 +205,7 @@ function ClubView({ club, rank, lpOf, go }: { club: any; rank: number; lpOf: (u:
       <div className="w-16 h-16 brut bg-[#FFF6EC] flex items-center justify-center font-display font-black text-4xl">{club.emblem}</div>
       <div className="flex-1"><div className="mono text-[10px]">CLUB · {rank}º DE {''}LA TEMPORADA</div><div className="font-display font-black uppercase text-[26px] leading-none">{club.name}</div>{club.motto && <div className="font-serif italic text-[14px]">«{club.motto}»</div>}</div>
     </div>
+    <WarCard />
     <H n="C" right={<button onClick={() => joinClub(undefined)} className="mono text-[11px] text-ink2 flex items-center gap-1"><LogOut size={12} />Salir</button>}>Miembros · {club.members.length}</H>
     <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2 mb-4">{club.members.sort((a: any, b: any) => lpOf(b.uid) - lpOf(a.uid)).map((m: any, i: number) => <button key={m.uid} onClick={() => go({ s: 'jugador', p: { uid: m.uid } })} className="flex flex-col items-center w-[62px] shrink-0">
       <div className="relative"><Avatar dna={m.dna} size={52} className="brut" />{i === 0 && <Ico name="crown" size={24} className="absolute -top-3 -right-3" />}</div>
@@ -223,4 +228,30 @@ function ClubView({ club, rank, lpOf, go }: { club: any; rank: number; lpOf: (u:
     </div>
     <p className="mono text-[10px] text-ink2 mt-3">Chat seguro: frases, emotes y pegatinas. Sin texto libre en esta versión.</p>
   </>;
+}
+
+// Guerra de clubes de la semana: marcador contra el club rival, lo que aportas y aviso al club
+function WarCard() {
+  const v = useStore((s) => warView(s)); const clubs = useStore((s) => allClubs(s)); const now = useStore((s) => s.now);
+  useEffect(() => { if (v?.club) fetchWar(v.club); }, [v?.club]);
+  if (!v) return null;
+  const a = clubs.find((c) => c.id === v.club), b = clubs.find((c) => c.id === v.opp);
+  const tot = Math.max(1, v.mine + v.theirs); const ahead = v.mine > v.theirs, tie = v.mine === v.theirs;
+  const Emb = ({ c }: { c: any }) => <div className="w-14 h-14 brut flex items-center justify-center font-display font-black text-[26px] text-[#131210]" style={{ background: BG[c?.color || 0] }}>{c?.emblem || '?'}</div>;
+  return <div className="brut hard mb-4 overflow-hidden" style={{ background: 'linear-gradient(160deg,#3b1d6e,#131210)' }}>
+    <div className="flex items-center justify-between px-3 pt-2.5 text-white"><div className="font-display font-black uppercase text-[18px] flex items-center gap-1.5">⚔ Guerra de clubes</div><span className="mono text-[10px] text-[#F5C542]">ACABA EN {fmtLeft(v.end - now).toUpperCase()}</span></div>
+    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 py-3 text-white">
+      <div className="flex flex-col items-center text-center"><Emb c={a} /><div className="font-display font-black uppercase text-[13px] mt-1 truncate max-w-full">{a?.name || 'Tu club'}</div><div className="font-display font-black text-[30px] leading-none tabular-nums">{fmt(v.mine)}</div></div>
+      <div className="font-display font-black text-[20px] text-[#F5C542]">VS</div>
+      <div className="flex flex-col items-center text-center"><Emb c={b} /><div className="font-display font-black uppercase text-[13px] mt-1 truncate max-w-full">{b?.name || 'Rival'}</div><div className="font-display font-black text-[30px] leading-none tabular-nums">{fmt(v.theirs)}</div></div>
+    </div>
+    <div className="mx-3 h-3 rounded-full overflow-hidden flex bg-white/10"><div style={{ width: `${(v.mine / tot) * 100}%`, background: '#22C55E' }} /><div style={{ width: `${(v.theirs / tot) * 100}%`, background: '#E5391B' }} /></div>
+    <div className="px-3 py-2 text-white mono text-[11px] text-center" style={{ color: ahead ? '#86EFAC' : tie ? '#EDE7D8' : '#FCA5A5' }}>{ahead ? `VAIS GANANDO POR ${fmt(v.mine - v.theirs)}` : tie ? 'EMPATE' : `OS SACAN ${fmt(v.theirs - v.mine)} PUNTOS`}</div>
+    <div className="bg-black/30 px-3 py-2.5 text-white flex items-center gap-2">
+      <div className="flex-1 min-w-0"><div className="mono text-[10px] text-[#C9A7E8]">TÚ HAS APORTADO</div><div className="font-display font-black text-[20px] leading-none">{fmt(v.myPts)} pts</div></div>
+      <Btn className="!min-h-[38px] !text-[12px]" onClick={() => sendChat('frase', ahead ? '⚔ ¡Vamos ganando! ¡No aflojéis!' : '⚔ ¡Nos están pasando! ¡A jugar!')}>📣 Avisar al club</Btn>
+    </div>
+    {v.top.length > 0 && <div className="px-3 py-2 flex gap-2 overflow-x-auto no-scrollbar">{v.top.slice(0, 8).map((t, i) => <div key={t.p.uid} className="flex flex-col items-center w-[54px] shrink-0 text-white"><div className="relative"><Avatar dna={t.p.dna} size={36} />{i === 0 && <span className="absolute -top-2 -right-2 text-[14px]">👑</span>}</div><span className="mono text-[9px] truncate w-full text-center">{t.p.nick}</span><span className="mono text-[9px] text-[#F5C542]">{t.v}</span></div>)}</div>}
+    <div className="px-3 pb-3 text-white/80 font-serif text-[12px] leading-snug">Suman puntos todas tus partidas: juegos (10-30), casino ({WAR_PTS.casino}), duelos ({WAR_PTS.duel}, {WAR_PTS.duel + WAR_PTS.duelWin} si ganas) y retos ganados ({WAR_PTS.chalWin}). El domingo a las 23:59 gana el club con más puntos: cofre de {rewardLine(WAR_CHEST)} para quien haya jugado. Si perdéis: {rewardLine(WAR_CONSOLATION)}.</div>
+  </div>;
 }

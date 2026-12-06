@@ -7,6 +7,7 @@ import { ITEMS, ITEM, BG } from '../lib/avatar/catalog';
 import { Avatar, Btn, H, Label, Bar, BotTag, Sticker, Car, cx, Sheet } from '../components/ui';
 import { Nav } from '../components/shell';
 import { RivalPicker } from './Play';
+import { BetChips } from './Bets';
 import { fmt, newSeed } from '../lib/rng';
 import { Cover } from '../components/Cover';
 
@@ -19,7 +20,7 @@ export function Profile({ go, uid }: { go: (n: Nav) => void; uid?: string }) {
   const lv = levelFromXp(p.xp || 0);
   const lp = lb.find((r) => r.p.uid === p.uid)?.lp || 0; const div = divisionOf(lp);
   const [edit, setEdit] = useState(false); const [nick, setN] = useState(p.nick);
-  const [pickGame, setPickGame] = useState(false);
+  const [pickGame, setPickGame] = useState(false); const [bet, setBet] = useState(0);
   const [game, setGame] = useState<string | null>(null);
   const stickerItems = ITEMS.filter((i) => i.slot === 'sticker');
   const titles = w.inv.filter((i) => ITEM[i]?.slot === 'title');
@@ -81,7 +82,8 @@ export function Profile({ go, uid }: { go: (n: Nav) => void; uid?: string }) {
       <div className="flex flex-wrap gap-2">{titles.map((t) => <button key={t} onClick={() => setTitle(t)} className={cx('brut px-2 py-1 mono text-[11px]', meP.title === t ? 'bg-accent text-accentInk' : 'bg-card')}>{ITEM[t].name}</button>)}</div>
     </Sheet>
     <Sheet open={pickGame} onClose={() => setPickGame(false)} title={`Retar a ${p.nick}`}>
-      <div className="grid grid-cols-3 gap-2">{PLAYABLES.map((g) => <button key={g.id} onClick={() => { setPickGame(false); go({ s: 'play', p: { game: g.id, seed: newSeed(), ctx: { type: 'chal-send', to: p.uid, msg: '¿Lo superas?' } } }); }} className="brut bg-card p-1 lift"><Cover id={g.id} dna={meP.dna} level={meP.level} px={120} className="" /><div className="mono text-[10px] mt-1">{g.name}</div></button>)}</div>
+      <BetChips value={bet} onChange={setBet} className="mb-3" />
+      <div className="grid grid-cols-3 gap-2">{PLAYABLES.map((g) => <button key={g.id} onClick={() => { setPickGame(false); go({ s: 'play', p: { game: g.id, seed: newSeed(), ctx: { type: 'chal-send', to: p.uid, msg: bet ? `Me juego ${bet} monedas` : '¿Lo superas?', bet } } }); }} className="brut bg-card p-1 lift"><Cover id={g.id} dna={meP.dna} level={meP.level} px={120} className="" /><div className="mono text-[10px] mt-1">{g.name}</div></button>)}</div>
     </Sheet>
   </div>;
 }

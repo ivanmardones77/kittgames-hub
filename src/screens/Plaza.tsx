@@ -4,7 +4,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Zap, User, MessageCircle, UserPlus, Swords } from 'lucide-react';
 import PLAZA from '../assets/art/plaza.webp';
-import { useStore, getState, isFriend, addFriend, openChat } from '../lib/store';
+import { useStore, getState, isFriend, addFriend, openChat, trackMission } from '../lib/store';
 import { serverBase } from '../lib/server';
 import { buildSpritePack, SpritePack } from '../lib/avatar/sprites';
 import { DNA, sanitizeDNA } from '../lib/avatar/dna';
@@ -166,7 +166,7 @@ export function Plaza({ go, back }: { go: (n: Nav) => void; back: () => void }) 
   };
   const emote = (v: string) => {
     const m0 = ents.current.get(myUid); if (!m0) return;
-    m0.emo = { v, until: Date.now() + 3200 }; send({ t: 'emo', v }); setFrame((f) => f + 1);
+    m0.emo = { v, until: Date.now() + 3200 }; send({ t: 'emo', v }); setFrame((f) => f + 1); trackMission('plaza');
     // algún bot cercano contesta
     const near = [...ents.current.values()].filter((e) => e.bot && Math.hypot(e.x - m0.x, e.y - m0.y) < 260);
     if (near.length && Math.random() < 0.6) { const b = near[Math.floor(Math.random() * near.length)]; setTimeout(() => { b.emo = { v: ['em_hola', 'em_gg', 'em_fuego'][Math.floor(Math.random() * 3)], until: Date.now() + 2600 }; }, 700 + Math.random() * 900); }
