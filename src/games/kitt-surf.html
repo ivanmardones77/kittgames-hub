@@ -10,7 +10,7 @@
 // Paso fijo 1/120 s y olas generadas con la semilla del hub: misma semilla = mismo mar. Los efectos usan Math.random.
 (function () {
   var K = window.KGH, cv = K.canvas('#0B2A4A'), ctx = cv.ctx, W = cv.W, H = cv.H;
-  var STEP = 1 / 120, G = 1050, DIVE = 2700, PX = 110, R, st, P = K.particles();
+  var STEP = 1 / 120, G = 1050, DIVE = 2700, PX = 110, TAU = Math.PI * 2, FLIP = TAU / 0.6, GA = 840, R, st, P = K.particles();
   var ac = null;
   function tone(f0, f1, dur, type, vol, delay) {
     if (K.opts.sound === false) return;
@@ -34,14 +34,19 @@
     shell: function () { tone(1250, 1870, 0.09, 'triangle', 0.05); },
     warn: function () { tone(110, 90, 0.18, 'sawtooth', 0.025); },
     hit: function () { splashSnd(0.16); tone(200, 45, 0.6, 'sawtooth', 0.06); },
+    trick: function (n) { for (var i = 0; i < Math.min(4, n) + 1; i++) tone(660 * Math.pow(1.26, i), 990 * Math.pow(1.26, i), 0.1, 'square', 0.04, i * 0.07); },
+    whoosh: function () { tone(300, 900, 0.18, 'sine', 0.03); },
+    turbo: function () { tone(220, 1400, 0.35, 'sawtooth', 0.05); },
+    fever: function () { [523, 659, 784, 1046].forEach(function (f, i) { tone(f, f * 1.01, 0.14, 'triangle', 0.06, i * 0.09); }); },
   };
   // ---------- mar (puntos clave alternos valle/cresta con interpolación coseno) ----------
   function addKey() {
     var kp = st.kp, l = kp[kp.length - 1], n = kp.length, valley = n % 2 === 0;
-    var wseg = 200 + R() * 180 + Math.min(170, n * 3);
+    var wseg = 240 + R() * 200 + Math.min(220, n * 3.5);
     var y = valley ? 470 + R() * 35 : Math.max(210, 470 - (80 + R() * 90 + Math.min(110, n * 2.6)));
     kp.push({ x: l.x + wseg, y: y });
-    if (!valley && n > 2 && R() < 0.7) { // conchas sobre la cresta: hay que volar para cogerlas
+    if (!valley && n > 3 && R() < 0.28) { st.rings.push({ x: l.x + wseg * 1.35, y: y - 95 - R() * 70, got: false }); } // aro de turbo: vuela a través
+    else if (!valley && n > 2 && R() < 0.7) { // conchas sobre la cresta: hay que volar para cogerlas
       var hgt = 50 + R() * 120, cnt = 3;
       for (var i = 0; i < cnt; i++) st.shells.push({ x: l.x + wseg + (i - 1) * 34 + wseg * 0.35, y: y - hgt - Math.sin((i / 2) * Math.PI) * 25, got: false });
     }
@@ -54,8 +59,8 @@
   function slopeAt(x) { var kp = st.kp, i = seg(x), a = kp[i], b = kp[i + 1], u = (x - a.x) / (b.x - a.x); return (b.y - a.y) * Math.PI / 2 * Math.sin(Math.PI * u) / (b.x - a.x); }
   function reset() {
     R = K.rng(K.seed);
-    st = { t: 0, acc: 0, alive: true, score: 0, kp: [{ x: -400, y: 480 }, { x: 60, y: 480 }, { x: 330, y: 330 }], ki: 0, shells: [],
-      p: { x: 60, y: 480, s: 300, vx: 0, vy: 0, air: false, airT: 0, ang: 0 }, dive: false, combo: 0, perfects: 0, bonus: 0, shellsN: 0, maxAir: 0,
+    st = { t: 0, acc: 0, alive: true, score: 0, kp: [{ x: -400, y: 480 }, { x: 60, y: 480 }, { x: 330, y: 330 }], ki: 0, shells: [], rings: [], wipe: 0, fever: 0, turbo: 0, streak: 0, flips: 0, best: 0, wipes: 0,
+      p: { x: 60, y: 480, s: 300, vx: 0, vy: 0, air: false, airT: 0, ang: 0, flip: 0 }, dive: false, combo: 0, perfects: 0, bonus: 0, shellsN: 0, maxAir: 0,
       wave: -330, z: 1, camY: 0, msg: null, flash: 0, shake: 0, foam: [] };
     seg(0);
   }
@@ -63,7 +68,7 @@
   // Toda la pantalla es el botón (el botón dibujado abajo solo guía). Varios dedos: se suelta al levantar el último.
   var touches = {};
   function down(e) { if (e && e.preventDefault) e.preventDefault(); if (e && e.pointerId !== undefined) touches[e.pointerId] = 1; if (!st || !st.alive) return; if (!st.dive) { K.input(); st.press = 0.12; } st.dive = true; }
-  function up(e) { if (e && e.pointerId !== undefined) delete touches[e.pointerId]; if (e && e.pointerId !== undefined && Object.keys(touches).length) return; if (st) st.dive = false; }
+  function up(e) { if (e && e.pointerId !== undefined) delete touches[e.pointerId]; if (e && e.pointerId !== undefined && Object.keys(touches).length) return; if (st) { if (st.dive) st.jumpReq = true; st.dive = false; } }
   function buzz(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch (er) {} }
   addEventListener('pointerdown', down); addEventListener('pointerup', up); addEventListener('pointercancel', up);
   addEventListener('contextmenu', function (e) { e.preventDefault(); });
@@ -72,43 +77,78 @@
   addEventListener('keyup', function (e) { if (e.code === 'Space' || e.code === 'ArrowDown') up(); });
   // ---------- simulación ----------
   function sim(dt) {
-    st.t += dt; var t = st.t, p = st.p, g = G + (st.dive ? DIVE : 0);
+    st.t += dt; var t = st.t, p = st.p, hold = st.dive && st.wipe <= 0, g;
+    if (st.wipe > 0) st.wipe -= dt; if (st.fever > 0) st.fever -= dt; if (st.turbo > 0) st.turbo -= dt;
+    var cap = st.turbo > 0 ? 1100 : 950;
     if (!p.air) {
       var sl = slopeAt(p.x), n = Math.sqrt(1 + sl * sl), cs = 1 / n, sn = sl / n;
-      // mantener pega a la ola en las bajadas; en las subidas apenas frena, así soltar tarde no te deja sin salto
-      if (st.dive && sl <= 0) g = G + DIVE * 0.2;
-      p.s += g * sn * dt - p.s * 0.1 * dt; p.s = Math.max(120, Math.min(950, p.s));
+      // agachado (mantener) pega a la ola en las bajadas; en las subidas apenas frena, así soltar tarde no te deja sin salto
+      g = G + (hold && sl > 0 ? DIVE : 0);
+      st.groundT = (st.groundT || 0) + dt; if (hold) st.holdT = (st.holdT || 0) + dt;
+      if (st.jumpReq && st.groundT > 0.12 && st.wipe <= 0) { // ¡salto! cuanto más rato agachado, más alto (en la cresta, mejor)
+        st.jumpReq = false; var charge = Math.min(1, (st.holdT || 0) / 0.5), kick = 200 + 230 * charge;
+        p.air = true; p.airT = 0; p.vx = p.s * cs; p.vy = p.s * sn - kick; p.y = hAt(p.x) - 1; p.flip = 0; p.pull = false; p.apex = false; st.flipping = false; st.holdT = 0; st.groundT = 0;
+        st.jumps = (st.jumps || 0) + 1; SND.whoosh(); fxBurst(p.x, p.y, '#E0F2FE', 12, 140);
+      }
+    }
+    if (!p.air && st.groundT > 0) {
+      p.s += g * sn * dt - p.s * 0.1 * dt + (st.turbo > 0 ? 300 * dt : 0); p.s = Math.max(120, Math.min(cap, p.s));
       var vy = p.s * sn; p.x += p.s * cs * dt;
       var sl2 = slopeAt(p.x), surfVy = p.s * cs * sl2;
-      if (vy + g * dt < surfVy - 6 && (!st.dive || sl <= 0)) { p.air = true; p.airT = 0; p.vx = p.s * cs; p.vy = vy; p.y = hAt(p.x) - 0.5; }
+      if (vy + g * dt < surfVy - 6 && (!hold || sl <= 0)) { st.holdT = 0; st.groundT = 0; p.air = true; p.airT = 0; p.vx = p.s * cs; p.vy = vy; p.y = hAt(p.x) - 0.5; p.flip = 0; p.pull = false; p.apex = false; st.flipping = false; }
       else p.y = hAt(p.x);
       p.ang = Math.atan(sl2);
     } else {
+      // en el aire, mantener = voltereta hacia atrás; al soltar se queda en ese ángulo (o se endereza si está cerca)
+      // en el aire flota (da tiempo a la voltereta). Ayuda: si en lo alto del salto vas a caer en una subida, baja antes para caer en la bajada
+      st.jumpReq = false;
+      if (!p.apex && p.vy > 0) { p.apex = true; p.pull = landSlope(p.x, p.y, p.vx, p.vy, GA) < 0.03; }
+      g = p.pull ? GA * 2.4 : GA;
       p.airT += dt; p.vy += g * dt; p.vx *= 1 - 0.02 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
       p.ang += (Math.atan2(p.vy, p.vx) * 0.8 - p.ang) * Math.min(1, dt * 6);
+      if (hold) { if (!st.flipping) { st.flipping = true; SND.whoosh(); } p.flip -= FLIP * dt; }
+      else { st.flipping = false; var near = Math.round(p.flip / TAU) * TAU, d = near - p.flip; if (Math.abs(d) < 1.3) p.flip += d * Math.min(1, dt * 12); } // ayuda: se endereza solo si está cerca
       var hy = hAt(p.x); if (p.y >= hy) land(hy);
     }
     // la ola gigante: acelera con el tiempo y nunca se queda demasiado lejos
     st.wave += (150 + t * 3.2 + t * t * 0.012) * dt; if (st.wave < p.x - 950) st.wave = p.x - 950;
     if (p.x < st.wave + 18) return die();
-    for (var i = 0; i < st.shells.length; i++) { var c = st.shells[i]; if (!c.got && Math.abs(c.x - p.x) < 22 && Math.abs(c.y - (p.y - 30)) < 32) { c.got = true; st.shellsN++; st.bonus += 20; SND.shell(); fxBurst(c.x, c.y, '#FDE68A', 10, 120); } }
+    var mul = st.fever > 0 ? 2 : 1;
+    for (var i = 0; i < st.shells.length; i++) { var c = st.shells[i]; if (!c.got && Math.abs(c.x - p.x) < 22 && Math.abs(c.y - (p.y - 30)) < 32) { c.got = true; st.shellsN++; st.bonus += 20 * mul; SND.shell(); fxBurst(c.x, c.y, '#FDE68A', 10, 120); } }
+    for (var j = 0; j < st.rings.length; j++) { var rg = st.rings[j]; if (!rg.got && Math.abs(rg.x - p.x) < 24 && Math.abs(rg.y - (p.y - 34)) < 34) { rg.got = true; st.turbo = 2.6; st.bonus += 60 * mul; if (p.air) p.vx *= 1.12; else p.s = Math.min(1100, p.s * 1.15); st.msg = { txt: '¡TURBO!', c: '#FB923C', t: 0 }; SND.turbo(); buzz(25); fxBurst(rg.x, rg.y, '#FB923C', 18, 180); } }
     if (st.shells.length > 60) st.shells = st.shells.filter(function (c) { return c.x > p.x - 400; });
+    if (st.rings.length > 20) st.rings = st.rings.filter(function (c) { return c.x > p.x - 400; });
     st.score = Math.floor(p.x / 15) + st.bonus;
-    K.track(t, p.x, p.y, p.ang * 100);
+    K.track(t, p.x, p.y, (p.ang + p.flip) * 100);
     if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) K.score(st.score, t);
   }
+  var TRICK = ['', '¡VOLTERETA!', '¡DOBLE VOLTERETA!', '¡TRIPLE!', '¡CUÁDRUPLE!'], TRICK_PTS = [0, 60, 150, 300, 500];
   function land(hy) {
     var p = st.p, sl = slopeAt(p.x), n = Math.sqrt(1 + sl * sl), tx = 1 / n, ty = sl / n, v = Math.hypot(p.vx, p.vy), dot = (p.vx * tx + p.vy * ty) / (v || 1);
-    p.air = false; p.y = hy; st.landN = (st.landN || 0) + 1; st.lastLand = [+dot.toFixed(2), +sl.toFixed(2)]; st.maxAir = Math.max(st.maxAir, p.airT);
-    var airPts = p.airT > 0.45 ? Math.round(p.airT * 25) : 0;
-    if (sl > 0.03 && dot > 0.55) { buzz(18); /* caer en lo verde (bajada) = perfecto */ st.combo = Math.min(9, st.combo + 1); st.perfects++; p.s = Math.min(950, v * Math.max(dot, 0.85) + 60); st.bonus += 25 * Math.min(6, st.combo) + airPts; st.msg = { txt: st.combo > 1 ? '¡PERFECTO! ×' + st.combo : '¡PERFECTO!', c: '#FDE68A', t: 0 }; SND.perfect(st.combo); fxBurst(p.x, hy, '#FDE68A', 14, 160); if (st.combo === 1 || st.combo % 3 === 0) K.pop('art.ui_perfecto', W / 2, 170, 210); }
-    else if (dot > 0.45) { p.s = Math.max(150, v * dot); st.bonus += airPts; SND.land(); fxBurst(p.x, hy, '#E0F2FE', 10, 120); if (dot < 0.7) st.combo = 0; }
-    else { p.s = Math.max(150, v * 0.5); st.combo = 0; st.msg = { txt: '¡PLAF!', c: '#93C5FD', t: 0 }; st.shake = 0.25; buzz(45); SND.plaf(); fxBurst(p.x, hy, '#E0F2FE', 22, 200); }
+    var turns = Math.round(-p.flip / TAU), diff = p.flip + turns * TAU; // lo que le falta (o sobra) a la voltereta
+    p.air = false; p.y = hy; st.groundT = 0; st.holdT = 0; st.jumpReq = false; st.landN = (st.landN || 0) + 1; st.lastLand = [+dot.toFixed(2), +sl.toFixed(2)]; st.maxAir = Math.max(st.maxAir, p.airT); st.flipping = false;
+    var mul = st.fever > 0 ? 2 : 1;
+    if (Math.abs(diff) > 1.0) { // caes torcido: ¡al agua! (no mueres, pero pierdes velocidad y el combo)
+      p.flip = 0; p.s = Math.max(160, v * 0.45); st.wipe = 0.6; st.combo = 0; st.streak = 0; st.wipes++; st.msg = { txt: '¡AL AGUA!', c: '#93C5FD', t: 0 }; st.shake = 0.35; buzz(60); SND.plaf(); fxBurst(p.x, hy, '#E0F2FE', 30, 230); return;
+    }
+    p.flip = 0;
+    if (p.airT < 0.4 && turns === 0) { p.s = Math.max(150, v * Math.max(dot, 0.8)); SND.land(); return; } // saltito: sin castigo
+    var airPts = p.airT > 0.45 ? Math.round(p.airT * 25) : 0, perfect = sl > 0.03 && dot > 0.55, cap = st.turbo > 0 ? 1100 : 950;
+    if (perfect) { buzz(18); st.combo = Math.min(9, st.combo + 1); st.perfects++; st.streak++; p.s = Math.min(cap, v * Math.max(dot, 0.85) + 60); st.bonus += (25 * Math.min(6, st.combo) + airPts) * mul; st.msg = { txt: st.combo > 1 ? '¡PERFECTO! ×' + st.combo : '¡PERFECTO!', c: '#FDE68A', t: 0 }; SND.perfect(st.combo); fxBurst(p.x, hy, '#FDE68A', 14, 160); if (st.combo === 1 || st.combo % 3 === 0) K.pop('art.ui_perfecto', W / 2, 170, 210); }
+    else if (dot > 0.3) { p.s = Math.max(150, v * Math.max(dot, 0.5)); st.bonus += airPts * mul; st.streak = 0; SND.land(); fxBurst(p.x, hy, '#E0F2FE', 10, 120); if (dot < 0.7) st.combo = 0; }
+    else { p.s = Math.max(150, v * 0.5); st.combo = 0; st.streak = 0; st.msg = { txt: '¡PLAF!', c: '#93C5FD', t: 0 }; st.shake = 0.25; buzz(45); SND.plaf(); fxBurst(p.x, hy, '#E0F2FE', 22, 200); }
+    if (turns > 0) { // trucos
+      var pts = Math.round(TRICK_PTS[Math.min(4, turns)] * (1 + 0.15 * Math.min(5, st.combo)) * mul);
+      st.bonus += pts; st.flips += turns; st.best = Math.max(st.best, turns); p.s = Math.min(cap, p.s + 60 * turns);
+      st.msg = { txt: TRICK[Math.min(4, turns)] + ' +' + pts, c: perfect ? '#FDE68A' : '#F0ABFC', t: 0 }; SND.trick(turns); buzz(30); fxBurst(p.x, hy - 30, '#F0ABFC', 20, 200);
+      if (perfect) st.streak++;
+    }
+    if (st.streak >= 3 && st.fever <= 0) { st.fever = 7; st.streak = 0; SND.fever(); st.feverMsg = 1.6; buzz(80); }
   }
   function die() {
-    if (!st.alive) return; st.alive = false; st.shake = 0.6; st.flash = 0.2; K.track(st.t, st.p.x, st.p.y, st.p.ang * 100, true); SND.hit();
+    if (!st.alive) return; st.alive = false; st.shake = 0.6; st.flash = 0.2; K.track(st.t, st.p.x, st.p.y, (st.p.ang + st.p.flip) * 100, true); SND.hit();
     fxBurst(st.p.x, st.p.y, '#FFFFFF', 30, 240);
-    setTimeout(function () { K.end(st.score, { metros: Math.floor(st.p.x / 10), perfectos: st.perfects, conchas: st.shellsN }); }, 1000);
+    setTimeout(function () { K.end(st.score, { metros: Math.floor(st.p.x / 10), perfectos: st.perfects, volteretas: st.flips, conchas: st.shellsN }); }, 1000);
   }
   // ---------- cámara: mundo -> pantalla ----------
   function sx(x) { return PX + (x - st.p.x) * st.z; }
@@ -121,24 +161,32 @@
     if (st.alive) { st.acc += dt; while (st.acc >= STEP && st.alive) { sim(STEP); st.acc -= STEP; } }
     draw(dt); requestAnimationFrame(frame);
   }
-  function drawRider(x, y, ang, alpha, pre) {
-    ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); ctx.rotate(ang);
+  function drawRider(x, y, ang, alpha, pre, crouch, pivot) {
+    var pv = (pivot || 0) * st.z;
+    ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y - pv); ctx.rotate(ang); ctx.translate(0, pv);
     var tb = K.img('art.surf_tabla'), bw = 66 * st.z, bh = 14 * st.z;
+    if (st.fever > 0 && pre === 'body.') { ctx.shadowColor = '#F97316'; ctx.shadowBlur = 18; }
     if (tb) { var th = bw * tb.height / tb.width * 1.3; ctx.drawImage(tb, -bw / 2, -th * 0.7, bw, th); } else { ctx.fillStyle = '#F97316'; ctx.strokeStyle = '#131210'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(0, -bh * 0.25, bw / 2, bh / 2.6, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#FFF6EC'; ctx.fillRect(-bw / 2 + 8, -bh * 0.3, bw - 16, 2.5); }
+    ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
     var key = pre + (pre === 'body.' && st.msg && st.msg.t < 0.6 && st.msg.c === '#FDE68A' ? 'win' : 'idle');
     var im = K.img(key) || K.img(pre + 'idle') || K.img(pre + 'run1'), hh = 84 * st.z;
-    if (im) { var ww = hh * (im.width / im.height); ctx.drawImage(im, -ww / 2, -hh - bh * 0.3, ww, hh); } else K.drawDefault(ctx, 0, -bh * 0.3, hh);
-    ctx.restore();
+    ctx.save(); ctx.translate(0, -bh * 0.3);
+    if (crouch) { ctx.rotate(0.14); ctx.scale(1.06, 0.76); } // agachado
+    if (im) { var ww = hh * (im.width / im.height); ctx.drawImage(im, -ww / 2, -hh, ww, hh); } else K.drawDefault(ctx, 0, 0, hh);
+    ctx.restore(); ctx.restore();
   }
   // ---------- UI táctil ----------
   function rr(x, y, w, h, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); }
-  // ¿Qué conviene ahora? En la ola: mantener en bajada. En el aire: prueba las dos opciones y elige la que aterriza mejor.
-  function landing(g) { var p = st.p, x = p.x, y = p.y, vx = p.vx, vy = p.vy, dt = 1 / 60;
-    for (var i = 0; i < 150; i++) { vy += g * dt; x += vx * dt; y += vy * dt; var h = hAt(x); if (y >= h) { var sl = slopeAt(x), n = Math.sqrt(1 + sl * sl), v = Math.hypot(vx, vy); return { ok: sl > 0.03, dot: (vx / n + vy * sl / n) / (v || 1) }; } }
-    return { ok: false, dot: 0 }; }
-  function want() { var p = st.p; if (!p.air) return slopeAt(p.x + 10) > 0.02;
-    if (p.vy < -120) return false; // aún subiendo: deja que vuele
-    var a = landing(G + DIVE), b = landing(G), sa = (a.ok ? 1 : 0) + a.dot, sb = (b.ok ? 1 : 0) + b.dot; return sa >= sb; }
+  // ¿Qué conviene ahora? En la ola: mantener (agachado) en las bajadas. En el aire: voltereta si da tiempo a terminarla.
+  // zona de salto: último 40 % de cada subida, justo antes de la cresta
+  function jumpZone(x) { var kp = st.kp, i = seg(x), a = kp[i], b = kp[i + 1]; return b.y < a.y && (x - a.x) / (b.x - a.x) > 0.6; }
+  function landSlope(x, y, vx, vy, g) { var dt = 1 / 60; for (var i = 0; i < 200; i++) { vy += g * dt; x += vx * dt; y += vy * dt; if (y >= hAt(x)) return slopeAt(x); } return 0; }
+  function timeToLand() { var p = st.p, x = p.x, y = p.y, vx = p.vx, vy = p.vy, dt = 1 / 60, apex = p.apex, pull = p.pull;
+    for (var i = 0; i < 200; i++) { if (!apex && vy > 0) { apex = true; pull = landSlope(x, y, vx, vy, GA) < 0.03; } vy += (pull ? GA * 2.4 : GA) * dt; x += vx * dt; y += vy * dt; if (y >= hAt(x)) return i * dt; } return 3; }
+  function want() { var p = st.p; if (st.wipe > 0) return false; if (!p.air) return !jumpZone(p.x);
+    var tl = timeToLand(), done = (-p.flip) % TAU;
+    if (done > 0.4) return (TAU - done) / FLIP < tl - 0.04; // terminar la que llevas
+    return tl > TAU / FLIP + 0.1; } // empezar otra si da tiempo
   function drawPad(dt) {
     var w = want(), hold = st.dive, ok = w === hold, X = 40, Y = 552, BW = 280, BH = 70, t = st.t;
     st.press = Math.max(0, (st.press || 0) - dt); st.okT = ok ? Math.min(1, (st.okT || 0) + dt * 6) : Math.max(0, (st.okT || 0) - dt * 6);
@@ -149,36 +197,41 @@
     var g = ctx.createLinearGradient(0, Y, 0, Y + BH); g.addColorStop(0, w ? '#4ADE80' : (hold ? '#FB923C' : '#FFFFFF')); g.addColorStop(1, col);
     ctx.fillStyle = g; rr(X, Y + (hold ? 4 : 0), BW, BH, 22); ctx.fill();
     ctx.lineWidth = 3; ctx.strokeStyle = '#131210'; ctx.stroke();
-    var big = w ? 'MANTÉN' : 'SUELTA', small = w ? 'pulsado · baja rápido' : 'el dedo · ¡a volar!';
-    if (hold && !w) { big = '¡SUELTA!'; small = 'en las subidas no se pulsa'; }
+    var air = st.p.air, big = w ? 'MANTÉN' : 'SUELTA', small = air ? (w ? '¡voltereta!' : 'endereza y aterriza') : (w ? 'agáchate · coge fuerza' : '¡suelta y salta!');
+    if (hold && !w) { big = '¡SUELTA!'; small = air ? '¡o te caes al agua!' : '¡ahora, salta!'; }
+    if (st.wipe > 0) { big = '¡AL AGUA!'; small = 'vuelve a subir a la tabla'; }
     var ink = w || hold ? '#FFFFFF' : '#0C4A6E';
     ctx.fillStyle = ink; ctx.font = '900 30px Archivo, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText((w ? '▼ ' : '▲ ') + big, cx, cy - 8 + (hold ? 4 : 0));
+    ctx.fillText((st.wipe > 0 ? '' : w ? (air ? '↻ ' : '▼ ') : '▲ ') + big, cx, cy - 8 + (hold ? 4 : 0));
     ctx.font = '700 12px Archivo, system-ui, sans-serif'; ctx.fillText(small.toUpperCase(), cx, cy + 20 + (hold ? 4 : 0));
     ctx.restore();
     // mano que enseña los primeros segundos
-    if (t < 9) { var hy = Y + 30 + (w ? (Math.sin(t * 6) > 0 ? 6 : 0) : -10 - Math.abs(Math.sin(t * 4)) * 10); ctx.globalAlpha = 0.9 - Math.max(0, t - 7) * 0.45; ctx.font = '34px system-ui'; ctx.textAlign = 'center'; ctx.fillText(w ? '👆' : '☝️', X + BW - 34, hy); ctx.globalAlpha = 1; }
+    if (t < 9) { var hy = Y + 30 + (w ? (Math.sin(t * 6) > 0 ? 6 : 0) : -10 - Math.abs(Math.sin(t * 4)) * 10); ctx.globalAlpha = 0.9 - Math.max(0, t - 7) * 0.45; ctx.font = '34px system-ui'; ctx.textAlign = 'center'; ctx.fillText(w ? '👆' : '☝️', X + BW + 4, hy + 18); ctx.globalAlpha = 1; }
     // indicador de acierto (barra sobre el botón)
     ctx.fillStyle = 'rgba(255,255,255,.25)'; rr(X + 30, Y - 16, BW - 60, 6, 3); ctx.fill();
     ctx.fillStyle = ok ? '#4ADE80' : '#FB923C'; rr(X + 30, Y - 16, (BW - 60) * (0.25 + 0.75 * st.okT), 6, 3); ctx.fill();
     if (st.combo > 1) K.text(ctx, 'COMBO ×' + st.combo, W / 2, Y - 34, 16, '#FDE68A');
+    // giro en el aire: aro con lo que falta para terminar la voltereta (verde = puedes aterrizar)
+    if (air && st.p.flip < -0.05) { var d = (-st.p.flip) % TAU, X0 = sx(st.p.x), Y0 = sy(st.p.y) - 40 * st.z, safe = d < 0.8 || d > TAU - 0.8;
+      ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.beginPath(); ctx.arc(X0, Y0, 58 * st.z, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = safe ? '#4ADE80' : '#F0ABFC'; ctx.beginPath(); ctx.arc(X0, Y0, 58 * st.z, -Math.PI / 2, -Math.PI / 2 - d, true); ctx.stroke();
+      var nt = Math.floor((-st.p.flip + 0.8) / TAU); if (nt > 0) K.text(ctx, '×' + nt, X0 + 62 * st.z, Y0 - 50 * st.z, 16, '#F0ABFC'); }
   }
   function drawHelp() {
-    var X = 22, Y = 98, BW = W - 44, BH = 178;
+    var X = 18, Y = 92, BW = W - 36, BH = 196;
     ctx.fillStyle = 'rgba(8,20,40,.78)'; rr(X, Y, BW, BH, 22); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; ctx.stroke();
     K.text(ctx, 'CÓMO SE JUEGA', W / 2, Y + 26, 18, '#FDE68A');
-    var rows = [['#4ADE80', '▼ MANTÉN', 'bajadas verdes: acelera'], ['#FFFFFF', '▲ SUELTA', 'subidas: sales volando'], ['#FDE68A', '★ ATERRIZA', 'en lo verde = ¡PERFECTO!']];
+    var rows = [['#4ADE80', '▼ MANTÉN', 'agáchate y acelera'], ['#FDE047', '▲ SUELTA', 'en lo amarillo: ¡salta!'], ['#F0ABFC', '↻ EN EL AIRE', 'mantén = ¡voltereta!'], ['#FFFFFF', '★ ATERRIZA', 'recto en lo verde · 3 = 🔥']];
     rows.forEach(function (r, i) {
-      var y = Y + 60 + i * 38; ctx.fillStyle = r[0]; rr(X + 16, y - 15, 104, 30, 10); ctx.fill();
-      ctx.fillStyle = r[0] === '#FFFFFF' ? '#0C4A6E' : '#0B2A1A'; ctx.font = '900 14px Archivo, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(r[1], X + 68, y);
-      ctx.fillStyle = '#E0F2FE'; ctx.font = '700 12px Archivo, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.fillText(r[2], X + 130, y);
+      var y = Y + 56 + i * 36; ctx.fillStyle = r[0]; rr(X + 12, y - 15, 118, 30, 10); ctx.fill();
+      ctx.fillStyle = r[0] === '#F0ABFC' ? '#3B0764' : '#0B2A1A'; ctx.font = '900 14px Archivo, system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(r[1], X + 71, y);
+      ctx.fillStyle = '#E0F2FE'; ctx.font = '700 12px Archivo, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.fillText(r[2], X + 138, y);
     });
-    K.text(ctx, 'EL BOTÓN DE ABAJO TE DICE QUÉ HACER', W / 2, Y + BH - 18, 11, '#BAE6FD');
   }
   function draw(dt) {
     var p = st.p;
-    var zt = Math.max(0.62, Math.min(1, 1 - Math.max(0, 170 - p.y) / 720)); st.z += (zt - st.z) * Math.min(1, dt * 4);
-    var ry = sy(p.y), ct = 0; if (ry < 130) ct = 130 - ry; st.camY += (ct - st.camY) * Math.min(1, dt * 5); if (st.camY < 0.5 && ct === 0) st.camY = 0;
+    var zt = Math.max(0.48, Math.min(1, 1 - Math.max(0, 230 - p.y) / 560)); st.z += (zt - st.z) * Math.min(1, dt * 4);
+    var ry = sy(p.y), ct = 0; if (ry < 210) ct = 210 - ry; st.camY += (ct - st.camY) * Math.min(1, dt * 5); if (st.camY < 0.5 && ct === 0) st.camY = 0;
     cv.begin();
     var shx = st.shake > 0 ? (Math.random() - 0.5) * 12 * st.shake : 0; st.shake = Math.max(0, st.shake - dt);
     ctx.save(); ctx.translate(shx, 0);
@@ -197,6 +250,10 @@
     ctx.lineTo(W + 4, H + 10); ctx.closePath(); ctx.fill();
     // brillos y espuma de la cresta
     ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 4 * st.z; ctx.lineJoin = 'round'; ctx.beginPath(); pts.forEach(function (yy, i) { if (i) ctx.lineTo(i * 4, yy); else ctx.moveTo(0, yy); }); ctx.stroke();
+    // zona de salto en amarillo (soltar aquí = saltar alto)
+    ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(253,224,71,.95)'; ctx.lineWidth = 8 * st.z; ctx.shadowColor = '#FACC15'; ctx.shadowBlur = 12; ctx.beginPath(); var onJ = false;
+    for (var qj = 1; qj < pts.length; qj++) { var wj = p.x + (qj * 4 - PX) / st.z; if (jumpZone(wj)) { if (!onJ) { ctx.moveTo((qj - 1) * 4, pts[qj - 1]); onJ = true; } ctx.lineTo(qj * 4, pts[qj]); } else onJ = false; }
+    ctx.stroke(); ctx.shadowBlur = 0;
     // bajadas en verde: «aquí mantén pulsado»
     ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(134,239,172,.95)'; ctx.lineWidth = 7 * st.z; ctx.shadowColor = '#22C55E'; ctx.shadowBlur = 10;
     ctx.beginPath(); var on = false;
@@ -207,6 +264,11 @@
     var sh = K.img('art.surf_concha');
     st.shells.forEach(function (c) { if (c.got) return; var X = sx(c.x), Y = sy(c.y); if (X < -20 || X > W + 20) return; var b = Math.sin(st.t * 5 + c.x) * 3;
       if (sh) K.drawFit(ctx, sh, X - 13, Y - 13 + b, 26, 26); else { ctx.fillStyle = '#FBCFE8'; ctx.strokeStyle = '#131210'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X, Y + b, 10, Math.PI, 0); ctx.lineTo(X, Y + b + 10); ctx.closePath(); ctx.fill(); ctx.stroke(); } });
+    // aros de turbo
+    st.rings.forEach(function (rg) { if (rg.got) return; var X = sx(rg.x), Y = sy(rg.y); if (X < -40 || X > W + 40) return; var rad = 22 * st.z, pul = 1 + Math.sin(st.t * 8) * 0.06;
+      ctx.save(); ctx.translate(X, Y); ctx.scale(0.55, 1); ctx.lineWidth = 7; ctx.strokeStyle = '#131210'; ctx.beginPath(); ctx.arc(0, 0, rad * pul + 2, 0, TAU); ctx.stroke();
+      ctx.lineWidth = 5; ctx.strokeStyle = '#FB923C'; ctx.shadowColor = '#F97316'; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(0, 0, rad * pul, 0, TAU); ctx.stroke(); ctx.restore();
+      K.text(ctx, '⚡', X, Y, 14, '#FDE68A'); });
     // fantasma (mismo mar)
     var gh = K.ghostAt(st.t);
     if (gh) {
@@ -214,13 +276,18 @@
       if (gh.done) { if (gx > -30 && gx < W + 30) { K.text(ctx, '✖', gx, gy - 20, 26, '#0EA5B7'); K.ghostTag(ctx, gx, gy - 46, nick); } if (!st.passed && st.alive && p.x > gh.a) { st.passed = 1; st.passMsg = 1.8; SND.perfect(4); } }
       else if (gx > W - 16) K.ghostTag(ctx, W - 54, 130, nick + ' ►', 11);
       else if (gx < 16) K.ghostTag(ctx, 54, 130, '◄ ' + nick, 11);
-      else { drawRider(gx, gy, gh.c / 100, 0.42, K.img('ghost.body.idle') ? 'ghost.body.' : 'body.'); K.ghostTag(ctx, gx, gy - 96 * st.z, nick); }
+      else { drawRider(gx, gy, gh.c / 100, 0.42, K.img('ghost.body.idle') ? 'ghost.body.' : 'body.', false, 40); K.ghostTag(ctx, gx, gy - 96 * st.z, nick); }
     }
     // Kitt
     if (st.alive || st.t < 0.1) {
-      drawRider(sx(p.x), sy(p.y), p.ang, 1, 'body.');
-      if (!p.air && p.s > 380 && Math.random() < 0.7) P.burst(sx(p.x) - 26 * st.z, sy(p.y) - 2, 'rgba(255,255,255,.9)', 1, 60);
-      if (st.dive && !p.air) { ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(sx(p.x) - 40, sy(p.y) + 2, 22, 2); }
+      var hold = st.dive && st.wipe <= 0, X1 = sx(p.x), Y1 = sy(p.y);
+      if (st.wipe > 0) { // revolcón: da vueltas medio hundido
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, Y1 + 4); ctx.clip(); drawRider(X1, Y1 + 18 * st.wipe, st.wipe * 9, 0.85, 'body.', true, 40); ctx.restore();
+        if (Math.random() < 0.5) P.burst(X1 + (Math.random() - 0.5) * 30, Y1, '#E0F2FE', 1, 80);
+      } else drawRider(X1, Y1, p.ang + p.flip, 1, 'body.', hold, p.air ? 40 : 0);
+      if (!p.air && p.s > 380 && Math.random() < (hold ? 1 : 0.6)) P.burst(X1 - 26 * st.z, Y1 - 2, 'rgba(255,255,255,.9)', hold ? 2 : 1, hold ? 90 : 60);
+      if (p.air && hold && Math.random() < 0.8) P.burst(X1 + (Math.random() - 0.5) * 20, Y1 - 40 * st.z, '#F0ABFC', 1, 40);
+      if (st.turbo > 0 || st.fever > 0) P.burst(X1 - 30 * st.z, Y1 - 6, st.turbo > 0 ? '#FB923C' : '#FDE68A', 1, 70);
     }
     P.step(ctx, dt);
     // la ola gigante
@@ -239,9 +306,12 @@
     // HUD
     K.text(ctx, String(st.score), W / 2, 56, 44, '#FFF6EC');
     if (K.t0) K.text(ctx, Math.floor(p.x / 10) + ' m   ·   ' + Math.round(p.air ? Math.hypot(p.vx, p.vy) / 10 : p.s / 10) + ' km/h', W / 2, 92, 13, '#E0F2FE');
-    if (st.msg) { st.msg.t += dt; var m = st.msg; if (m.t > 1) st.msg = null; else { ctx.globalAlpha = Math.min(1, (1 - m.t) * 3); K.text(ctx, m.txt, sx(p.x) + 10, sy(p.y) - 120 * st.z - m.t * 30, 18, m.c); ctx.globalAlpha = 1; } }
+    if (st.msg) { st.msg.t += dt; var m = st.msg; if (m.t > 1) st.msg = null; else { ctx.globalAlpha = Math.min(1, (1 - m.t) * 3); K.text(ctx, m.txt, W / 2, 250 - m.t * 30, m.txt.length > 14 ? 20 : 24, m.c); ctx.globalAlpha = 1; } }
     if (st.passMsg > 0) { st.passMsg -= dt; K.text(ctx, '¡HAS SUPERADO A ' + K.ghost.nick + '!', W / 2, 140, 18, '#0EA5B7'); }
     if (!st.alive) K.text(ctx, '¡TE PILLÓ LA OLA!', W / 2, H / 2 - 40, 24, '#E0F2FE');
+    if (st.fever > 0) { var fa = 0.35 + 0.25 * Math.sin(st.t * 10); ctx.strokeStyle = 'rgba(249,115,22,' + fa + ')'; ctx.lineWidth = 10; ctx.strokeRect(5, 5, W - 10, H - 10);
+      K.text(ctx, '🔥 FIEBRE ×2', W / 2, 120, 16, '#FDBA74'); ctx.fillStyle = 'rgba(255,255,255,.25)'; rr(W / 2 - 60, 134, 120, 5, 3); ctx.fill(); ctx.fillStyle = '#FB923C'; rr(W / 2 - 60, 134, 120 * Math.max(0, st.fever / 7), 5, 3); ctx.fill(); }
+    if (st.feverMsg > 0) { st.feverMsg -= dt; K.text(ctx, '¡MODO FIEBRE!', W / 2, 190, 30, '#FB923C'); }
     if (st.alive) drawPad(dt);
     if (!K.t0) drawHelp();
     cv.end();
