@@ -496,6 +496,66 @@
    "h": 384,
    "transparent": true,
    "prompt": "A burst of colourful party confetti pieces and streamers flying outwards with a few small gold stars. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "orb_p0",
+   "game": "orbita-kitt",
+   "transparent": true,
+   "prompt": "Single game asset: a round purple cartoon planet with craters and a soft glowing atmosphere rim, seen straight on. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "orb_p1",
+   "game": "orbita-kitt",
+   "transparent": true,
+   "prompt": "Single game asset: a round orange and red cartoon lava planet with glowing magma cracks, seen straight on. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "orb_p2",
+   "game": "orbita-kitt",
+   "transparent": true,
+   "prompt": "Single game asset: a round cyan and white cartoon ice planet with frozen crystal patches and snowy swirls, seen straight on. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "orb_p3",
+   "game": "orbita-kitt",
+   "transparent": true,
+   "prompt": "Single game asset: a round pink cartoon candy planet with swirly strawberry and cream stripes and sprinkles, seen straight on. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "orb_asteroide",
+   "game": "orbita-kitt",
+   "transparent": true,
+   "prompt": "Single game asset: a small grey-brown cartoon asteroid rock with craters and a faint orange glow. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "orb_estrella",
+   "game": "orbita-kitt",
+   "transparent": true,
+   "prompt": "Single game asset: a shiny golden five-pointed star with a soft glow. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "surf_tabla",
+   "game": "kitt-surf",
+   "transparent": true,
+   "prompt": "Single game asset: a surfboard seen exactly from the side, orange with a white stripe and a small turquoise fin. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "surf_concha",
+   "game": "kitt-surf",
+   "transparent": true,
+   "prompt": "Single game asset: a shiny pink and gold scallop seashell with a soft sparkle. Glossy 3D cartoon mobile game asset, soft studio lighting, clean edges, vibrant colours, centered, transparent background, nothing else in the image."
+  },
+  {
+   "name": "orb_bg",
+   "game": "orbita-kitt",
+   "transparent": false,
+   "prompt": "Vertical mobile game background of deep outer space: dark violet and indigo nebula clouds with soft pink and teal glows, scattered tiny stars, calm and darker overall. Glossy cartoon mobile game style, no planets, no text. 9:16."
+  },
+  {
+   "name": "surf_bg",
+   "game": "kitt-surf",
+   "transparent": false,
+   "prompt": "Wide panoramic sunset sky over the open sea, deep blue top fading to pink and orange, big soft sun near the horizon, pink clouds, small tropical islands with palms on the horizon. Glossy cartoon mobile game style, no text. 21:9."
   }
  ]
 }
