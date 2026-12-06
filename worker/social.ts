@@ -61,7 +61,7 @@ export class Social extends DurableObject {
   private listsMe(other: string, uid: string) { const r = this.ctx.storage.sql.exec('SELECT d FROM p WHERE uid = ?', other).toArray()[0] as any; try { return !!r && (JSON.parse(r.d).friends || []).includes(uid); } catch { return false; } }
   private nickOf(uid: string) { const r = this.ctx.storage.sql.exec('SELECT d FROM p WHERE uid = ?', uid).toArray()[0] as any; try { return r ? String(JSON.parse(r.d).nick || 'Un jugador') : 'Un jugador'; } catch { return 'Un jugador'; } }
   // Manda un aviso a todos los dispositivos de un jugador que lo tengan activado para ese tipo.
-  private notify(uid: string, kind: Kind, n: { title: string; body: string; url: string; tag?: string }) {
+  private notify(uid: string, kind: Kind, n: { title: string; body: string; url: string; tag?: string; image?: string }) {
     if (!uid || uid.startsWith('bot_')) return;
     const now = Date.now(); const h = (this.sent.get(uid) || []).filter((t) => now - t < 3600000);
     if (kind !== 'test' && h.length >= 40) return; // como mucho 40 avisos por hora a cada jugador
@@ -78,6 +78,8 @@ export class Social extends DurableObject {
       }
     })());
   }
+  // Imagen del sticker para el aviso (public/stickers/<id>.png). Solo ids conocidos con forma segura.
+  private stickerImg(id: unknown) { const s = String(id || ''); return /^(mcs_[a-z0-9_]{1,24}|st_[0-9]{1,2})$/.test(s) ? 'stickers/' + s + '.png' : undefined; }
   // Chat del club: en clubs pequeños (hasta 10 personas) avisa de cada mensaje; en los grandes, como mucho uno cada
   // 30 minutos por persona. Varios seguidos se agrupan en el mismo aviso.
   private clubSeen = new Map<string, number>();
@@ -97,7 +99,7 @@ export class Social extends DurableObject {
     for (const u of members) {
       const key = u + '|' + club; if (gap && now - (this.clubSeen.get(key) || 0) < gap) continue;
       this.clubSeen.set(key, now);
-      this.notify(u, 'club', small ? { title: `${name} · ${nick}`, body: what, url: '#club', tag: 'club' + club.slice(-12) } : { title: name, body: `Hay mensajes nuevos en el chat del club. ${nick}: ${what}`, url: '#club', tag: 'club' + club.slice(-12) });
+      this.notify(u, 'club', small ? { title: `${name} · ${nick}`, body: what, url: '#club', tag: 'club' + club.slice(-12), image: m.t === 'sticker' ? this.stickerImg(m.v) : undefined } : { title: name, body: `Hay mensajes nuevos en el chat del club. ${nick}: ${what}`, url: '#club', tag: 'club' + club.slice(-12) });
     }
   }
   // Compara el perfil anterior con el nuevo y avisa a quien corresponda.
@@ -182,7 +184,7 @@ export class Social extends DurableObject {
       const n = (sql.exec('SELECT COUNT(*) AS n FROM m WHERE f = ? AND at > ?', uid, now - 60000).toArray()[0] as any).n;
       if (n >= 20) return json({ error: 'demasiados mensajes, espera un poco' }, 429);
       sql.exec('INSERT OR IGNORE INTO m (id, f, t, k, v, at) VALUES (?, ?, ?, ?, ?, ?)', id, uid, to, k, v, now);
-      this.notify(to, 'msgs', { title: this.nickOf(uid), body: k === 'sticker' ? 'Te ha enviado un sticker' : v, url: '#chat=' + uid, tag: 'dm' + uid.slice(-10) });
+      this.notify(to, 'msgs', { title: this.nickOf(uid), body: k === 'sticker' ? 'Te ha enviado un sticker' : v, url: '#chat=' + uid, tag: 'dm' + uid.slice(-10), image: k === 'sticker' ? this.stickerImg(v) : undefined });
       if (Math.random() < 0.02) sql.exec('DELETE FROM m WHERE at < ?', now - 30 * DAY);
       return json({ ok: true, at: now });
     }
