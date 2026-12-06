@@ -18,6 +18,8 @@ import { Poker } from './casino/Poker';
 import { Parchis } from './casino/Parchis';
 import { Sheet, Btn, Avatar } from './components/ui';
 import { AskPush } from './screens/Avisos';
+import { DuelLayer } from './screens/Duel';
+import { Plaza } from './screens/Plaza';
 import { saveDNA, challengeViews } from './lib/store';
 import { PLAYABLES, GAME } from './lib/games';
 import { activeTournaments } from './lib/tournaments';
@@ -32,6 +34,7 @@ export default function App() {
   const [stack, setStack] = useState<Nav[]>([{ s: 'home' }]);
   const [gameSheet, setGameSheet] = useState<string | null>(null);
   const [playSheet, setPlaySheet] = useState(false);
+  const [hashInvite, setHashInvite] = useState<{ room: string; game: string } | null>(null);
   useEffect(() => { boot(); }, []);
   const nav = stack[stack.length - 1];
   useEffect(() => { setPresence(nav.s); window.scrollTo(0, 0); }, [nav.s, !!me]);
@@ -42,6 +45,8 @@ export default function App() {
     if (!me) return;
     const run = () => {
       const h = location.hash; if (!h || h === '#' || /^#dev$/.test(h)) return;
+      const dm = h.match(/duelo=([a-z0-9]{6,24}):([\w-]+)/i);
+      if (dm) { history.replaceState(null, '', location.pathname + location.search); if (GAME[dm[2]]) setHashInvite({ room: dm[1], game: dm[2] }); return; }
       const m = h.match(/(amigo|chat|juego)=([\w-]+)/i); const k = m ? m[1].toLowerCase() : h.replace('#', '').toLowerCase();
       history.replaceState(null, '', location.pathname + location.search);
       if (k === 'amigo') setStack([{ s: 'home' }, { s: 'amigos', p: { code: decodeURIComponent(m![2]) } }]);
@@ -49,6 +54,7 @@ export default function App() {
       else if (k === 'amigos') setStack([{ s: 'home' }, { s: 'amigos' }]);
       else if (k === 'retos') setStack([{ s: 'home' }, { s: 'social', p: { tab: 'retos' } }]);
       else if (k === 'club') setStack([{ s: 'home' }, { s: 'social', p: { tab: 'clubs' } }]);
+      else if (k === 'plaza') setStack([{ s: 'home' }, { s: 'plaza' }]);
       else if (k === 'juego' && GAME[m![2]]) { setStack([{ s: 'home' }]); setGameSheet(m![2]); }
     };
     run(); window.addEventListener('hashchange', run);
@@ -58,7 +64,7 @@ export default function App() {
   if (!ready) return <div className="h-full flex flex-col items-center justify-center gap-4 grain"><div className="scale-150"><Logo /></div><div className="mono text-[11px] text-ink2">CONECTANDO CON LA COMUNIDAD…</div></div>;
   if (!me) return <><Onboarding /><Toasts /><Popups /></>;
 
-  const full = ['play', 'slots', 'bingo', 'poker', 'parchis'].includes(nav.s);
+  const full = ['play', 'slots', 'bingo', 'poker', 'parchis', 'plaza'].includes(nav.s);
   const tabRoot = ['home', 'social', 'bazar', 'perfil'].includes(nav.s);
   const quick = () => { const ok = PLAYABLES.filter((g) => isUnlocked(g.id) && !g.src); const g = ok[Math.floor(Math.random() * ok.length)]; setPlaySheet(false); go({ s: 'play', p: { game: g.id, seed: newSeed(), ctx: { type: 'free' } } }); };
   const sprint = activeTournaments(getState().now)[0];
@@ -79,6 +85,7 @@ export default function App() {
       {nav.s === 'tienda' && <Tienda />}
       {nav.s === 'ajustes' && <Ajustes />}
       {nav.s === 'play' && <PlayScreen key={JSON.stringify(nav.p)} p={nav.p} go={(n) => { back(); go(n); }} back={back} />}
+      {nav.s === 'plaza' && <Plaza go={go} back={back} />}
       {nav.s === 'slots' && <Slots back={back} />}
       {nav.s === 'bingo' && <Bingo back={back} />}
       {nav.s === 'poker' && <Poker back={back} />}
@@ -94,6 +101,7 @@ export default function App() {
       </div>
       <div className="grid grid-cols-4 gap-2">{Object.values(GAME).filter((g) => isUnlocked(g.id) && !g.src).map((g) => <button key={g.id} onClick={() => { setPlaySheet(false); setGameSheet(g.id); }} className="brut bg-card p-1 lift"><Cover id={g.id} dna={me.dna} level={me.level} px={120} className="" /><div className="mono text-[8px] mt-1 truncate">{g.name}</div></button>)}</div>
     </Sheet>
+    <DuelLayer hashInvite={hashInvite} clearHash={() => setHashInvite(null)} toPlay={(p) => setStack((st) => [...st.filter((n) => n.s !== 'play'), { s: 'play', p }])} />
     <AskPush />
     <Toasts /><Popups />
   </div>;
