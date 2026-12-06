@@ -122,8 +122,10 @@
     var sx = st.shake > 0 ? (Math.random() - 0.5) * 12 * st.shake : 0, sy = st.shake > 0 ? (Math.random() - 0.5) * 12 * st.shake : 0; st.shake = Math.max(0, st.shake - dt);
     ctx.save(); ctx.translate(sx, sy);
     var g0 = ctx.createLinearGradient(0, 0, 0, H); g0.addColorStop(0, '#1B0F3B'); g0.addColorStop(0.7, '#3B1457'); g0.addColorStop(1, '#6B1D3F'); ctx.fillStyle = g0; ctx.fillRect(0, 0, W, H);
+    var bgi = K.img('art.gh_bg');
+    if (bgi) { var off = cx * 0.25, k0 = Math.floor(off / W); for (var kk = k0; kk <= k0 + 1; kk++) { var bx = kk * W - off; ctx.save(); if (((kk % 2) + 2) % 2) { ctx.translate(bx + W, 0); ctx.scale(-1, 1); ctx.drawImage(bgi, 0, 0, W, H); } else ctx.drawImage(bgi, bx, 0, W, H); ctx.restore(); } ctx.fillStyle = 'rgba(10,4,24,.18)'; ctx.fillRect(0, 0, W, H); }
     // capas de paralaje (siluetas)
-    for (var L = 0; L < 2; L++) { var par = 0.15 + L * 0.2, base = 470 - L * 40; ctx.fillStyle = L ? 'rgba(30,10,56,.8)' : 'rgba(46,16,80,.7)'; ctx.beginPath(); ctx.moveTo(0, H);
+    if (!bgi) for (var L = 0; L < 2; L++) { var par = 0.15 + L * 0.2, base = 470 - L * 40; ctx.fillStyle = L ? 'rgba(30,10,56,.8)' : 'rgba(46,16,80,.7)'; ctx.beginPath(); ctx.moveTo(0, H);
       for (var x = 0; x <= W + 40; x += 40) { var wx = x + cx * par; ctx.lineTo(x, base - 30 - Math.abs(Math.sin(wx * 0.013 + L)) * 70 - Math.abs(Math.sin(wx * 0.031)) * 25); } ctx.lineTo(W, H); ctx.fill(); }
     // techo
     ctx.fillStyle = '#2A1550'; ctx.fillRect(0, 0, W, 26); ctx.fillStyle = '#4C2A85'; ctx.fillRect(0, 22, W, 4);
@@ -134,12 +136,12 @@
     var near = st.alive && !st.hook ? pick() : null;
     st.anchors.forEach(function (a) { var sx0 = a.x - cx; if (sx0 < -30 || sx0 > W + 30) return; var isN = near === a, isH = st.hook === a;
       ctx.strokeStyle = '#94A3B8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(sx0, 24); ctx.lineTo(sx0, a.y); ctx.stroke();
-      ctx.fillStyle = isH ? '#FDE68A' : isN ? '#A3E635' : '#CBD5E1'; ctx.beginPath(); ctx.arc(sx0, a.y, isN || isH ? 11 : 8, 0, 7); ctx.fill(); ctx.strokeStyle = '#131210'; ctx.lineWidth = 3; ctx.stroke();
+      var hk = K.img('art.gh_hook'); if (hk) { var hs = isN || isH ? 38 : 30; ctx.drawImage(hk, sx0 - hs / 2, a.y - hs / 2, hs, hs); } else { ctx.fillStyle = isH ? '#FDE68A' : isN ? '#A3E635' : '#CBD5E1'; ctx.beginPath(); ctx.arc(sx0, a.y, isN || isH ? 11 : 8, 0, 7); ctx.fill(); ctx.strokeStyle = '#131210'; ctx.lineWidth = 3; ctx.stroke(); }
       if (isN) { ctx.strokeStyle = 'rgba(163,230,53,' + (0.5 + 0.4 * Math.sin(st.t * 10)) + ')'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(sx0, a.y, 18 + Math.sin(st.t * 8) * 2, 0, 7); ctx.stroke(); } });
     // monedas
-    st.coins.forEach(function (c) { if (c.got) return; var x = c.x - cx; if (x < -20 || x > W + 20) return; var w = Math.abs(Math.cos(st.t * 4 + c.x * 0.1)) * 8 + 3; ctx.fillStyle = '#FBBF24'; ctx.beginPath(); ctx.ellipse(x, c.y, w, 10, 0, 0, 7); ctx.fill(); ctx.strokeStyle = '#131210'; ctx.lineWidth = 2.5; ctx.stroke(); });
+    st.coins.forEach(function (c) { if (c.got) return; var x = c.x - cx; if (x < -20 || x > W + 20) return; var w = Math.abs(Math.cos(st.t * 4 + c.x * 0.1)) * 8 + 3; var cn = K.img('art.gh_coin'); if (cn) { ctx.drawImage(cn, x - w * 1.25, c.y - 13, w * 2.5, 26); return; } ctx.fillStyle = '#FBBF24'; ctx.beginPath(); ctx.ellipse(x, c.y, w, 10, 0, 0, 7); ctx.fill(); ctx.strokeStyle = '#131210'; ctx.lineWidth = 2.5; ctx.stroke(); });
     // minas
-    st.mines.forEach(function (m) { var x = m.x - cx; if (x < -30 || x > W + 30) return; var y = m.y + Math.sin(st.t * 2 + m.ph) * 18; ctx.save(); ctx.translate(x, y); ctx.rotate(st.t); ctx.fillStyle = '#1F2937'; ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); ctx.fill(); ctx.strokeStyle = '#EF4444'; ctx.lineWidth = 3; for (var k = 0; k < 8; k++) { var an = k * Math.PI / 4; ctx.beginPath(); ctx.moveTo(Math.cos(an) * 12, Math.sin(an) * 12); ctx.lineTo(Math.cos(an) * 19, Math.sin(an) * 19); ctx.stroke(); } ctx.fillStyle = '#EF4444'; ctx.beginPath(); ctx.arc(0, 0, 4 + Math.sin(st.t * 8) * 1.5, 0, 7); ctx.fill(); ctx.restore(); });
+    st.mines.forEach(function (m) { var x = m.x - cx; if (x < -30 || x > W + 30) return; var y = m.y + Math.sin(st.t * 2 + m.ph) * 18; var mn = K.img('art.gh_mine'); if (mn) { ctx.save(); ctx.translate(x, y); ctx.rotate(st.t); ctx.drawImage(mn, -22, -22, 44, 44); ctx.restore(); return; } ctx.save(); ctx.translate(x, y); ctx.rotate(st.t); ctx.fillStyle = '#1F2937'; ctx.beginPath(); ctx.arc(0, 0, 12, 0, 7); ctx.fill(); ctx.strokeStyle = '#EF4444'; ctx.lineWidth = 3; for (var k = 0; k < 8; k++) { var an = k * Math.PI / 4; ctx.beginPath(); ctx.moveTo(Math.cos(an) * 12, Math.sin(an) * 12); ctx.lineTo(Math.cos(an) * 19, Math.sin(an) * 19); ctx.stroke(); } ctx.fillStyle = '#EF4444'; ctx.beginPath(); ctx.arc(0, 0, 4 + Math.sin(st.t * 8) * 1.5, 0, 7); ctx.fill(); ctx.restore(); });
     // fantasma
     var gh = K.ghostAt(st.t); if (gh) { if (gh.done) K.ghostTag(ctx, Math.min(W - 40, gh.a), gh.b - 24, K.ghost.nick + ' ✖'); else { head(gh.a, gh.b, 22, 0, 0.45); K.ghostTag(ctx, gh.a, gh.b - 24, K.ghost.nick); } }
     if (gh && !st.passed && st.alive && gh.c > 0 && st.dist > gh.c) { st.passed = 1; st.passMsg = 1.8; }

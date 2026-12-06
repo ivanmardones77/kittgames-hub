@@ -92,6 +92,12 @@
     if (face) ctx.drawImage(face, -r, -r, size, size); else { ctx.fillStyle = K.pal.skin; ctx.fillRect(-r, -r, size, size); ctx.fillStyle = '#131210'; ctx.fillRect(-r * 0.4, -r * 0.1, 3, 4); ctx.fillRect(r * 0.3, -r * 0.1, 3, 4); }
     ctx.restore(); ctx.strokeStyle = '#131210'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, r + 3, 0, 7); ctx.stroke(); ctx.restore();
   }
+  var gemC = {};
+  function gem(l) {
+    if (gemC[l]) return gemC[l]; var im = K.img('art.bt_gem'); if (!im) return null;
+    var c = document.createElement('canvas'); c.width = im.width; c.height = im.height; var x = c.getContext('2d'); x.drawImage(im, 0, 0);
+    x.globalCompositeOperation = 'source-atop'; x.globalAlpha = 0.6; x.fillStyle = LC[l]; x.fillRect(0, 0, c.width, c.height); return (gemC[l] = c);
+  }
   var last = 0;
   function frame(ts) {
     var dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts;
@@ -103,6 +109,7 @@
     var sx = st.shake > 0 ? (Math.random() - 0.5) * 12 * st.shake : 0, sy = st.shake > 0 ? (Math.random() - 0.5) * 12 * st.shake : 0; st.shake = Math.max(0, st.shake - dt);
     ctx.save(); ctx.translate(sx, sy);
     var g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#1E0B4A'); g.addColorStop(1, '#0B0420'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    var bgi = K.img('art.bt_bg'); if (bgi) { ctx.drawImage(bgi, 0, 0, W, H); ctx.fillStyle = 'rgba(8,2,24,.35)'; ctx.fillRect(0, 0, W, H); }
     st.bump = Math.max(0, (st.bump || 0) - dt * 4);
     // columnas
     for (var l = 0; l < LANES; l++) {
@@ -123,9 +130,9 @@
     st.notes.forEach(function (n) {
       if (n.done > 0) return; var y = HITY - (n.t - t) / FALL * HITY; if (y < -40 || y > H + 40) return;
       var cx = n.l * LW + LW / 2, a = n.done < 0 ? 0.3 : 1;
-      ctx.globalAlpha = a; ctx.fillStyle = LC[n.l]; ctx.beginPath(); ctx.arc(cx, y, 26, 0, 7); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#131210'; ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(cx - 8, y - 9, 7, 0, 7); ctx.fill();
-      if (n.done === 0 && y > 60) head(cx, y, 28, 0.95, 0);
+      ctx.globalAlpha = a; var gi = gem(n.l);
+      if (gi) { ctx.shadowColor = LC[n.l]; ctx.shadowBlur = 14; ctx.drawImage(gi, cx - 31, y - 31, 62, 62); ctx.shadowBlur = 0; }
+      else { ctx.fillStyle = LC[n.l]; ctx.beginPath(); ctx.arc(cx, y, 26, 0, 7); ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#131210'; ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(cx - 8, y - 9, 7, 0, 7); ctx.fill(); if (n.done === 0 && y > 60) head(cx, y, 28, 0.95, 0); }
       ctx.globalAlpha = 1;
     });
     // partículas

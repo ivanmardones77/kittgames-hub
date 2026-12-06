@@ -127,14 +127,14 @@
     var L = st.levels[Math.min(st.hole, HOLES - 1)], b = st.ball; cv.begin();
     var g0 = ctx.createLinearGradient(0, 0, 0, H); g0.addColorStop(0, '#0B2E20'); g0.addColorStop(1, '#0F3D2A'); ctx.fillStyle = g0; ctx.fillRect(0, 0, W, H);
     // césped a rayas
-    ctx.fillStyle = '#2F8F4E'; ctx.fillRect(FX0, FY0, FX1 - FX0, FY1 - FY0); for (var s = 0; s < 9; s++) { ctx.fillStyle = s % 2 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.05)'; ctx.fillRect(FX0, FY0 + s * 52, FX1 - FX0, 52); }
+    ctx.fillStyle = '#2F8F4E'; ctx.fillRect(FX0, FY0, FX1 - FX0, FY1 - FY0); var grs = K.img('art.gl_grass'); if (grs) ctx.drawImage(grs, FX0, FY0, FX1 - FX0, FY1 - FY0); else for (var s = 0; s < 9; s++) { ctx.fillStyle = s % 2 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.05)'; ctx.fillRect(FX0, FY0 + s * 52, FX1 - FX0, 52); }
     L.sand.forEach(function (sa) { ctx.fillStyle = '#E7C98B'; ctx.beginPath(); ctx.arc(sa.x, sa.y, sa.r, 0, 7); ctx.fill(); ctx.strokeStyle = '#C79B4B'; ctx.lineWidth = 3; ctx.stroke(); });
     L.water.forEach(function (w) { ctx.fillStyle = '#2B8CD6'; ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(w.x, w.y, w.r - 6 + Math.sin(st.t * 3) * 2, 0, 7); ctx.stroke(); });
     // hoyo y bandera
     ctx.fillStyle = '#0B0B0B'; ctx.beginPath(); ctx.arc(L.hole.x, L.hole.y, HR, 0, 7); ctx.fill(); ctx.strokeStyle = '#FFF6EC'; ctx.lineWidth = 2; ctx.stroke();
     // marco y muros
     ctx.strokeStyle = '#7C4A1E'; ctx.lineWidth = 8; ctx.strokeRect(FX0 - 4, FY0 - 4, FX1 - FX0 + 8, FY1 - FY0 + 8);
-    wallsOf(L).forEach(function (r) { ctx.fillStyle = '#C0733A'; ctx.fillRect(r.x, r.y, r.w, r.h); ctx.strokeStyle = '#131210'; ctx.lineWidth = 3; ctx.strokeRect(r.x, r.y, r.w, r.h); ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(r.x + 3, r.y + 3, r.w - 6, 4); });
+    var wd = K.img('art.gl_wood'); wallsOf(L).forEach(function (r) { ctx.fillStyle = '#C0733A'; ctx.fillRect(r.x, r.y, r.w, r.h); if (wd) ctx.drawImage(wd, r.x, r.y, r.w, r.h); ctx.strokeStyle = '#131210'; ctx.lineWidth = 3; ctx.strokeRect(r.x, r.y, r.w, r.h); ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(r.x + 3, r.y + 3, r.w - 6, 4); });
     // tee
     ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(L.tee.x, L.tee.y, 12, 0, 7); ctx.fill();
     // fantasma
