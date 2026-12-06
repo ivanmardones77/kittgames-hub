@@ -17,6 +17,7 @@ import { Bingo } from './casino/Bingo';
 import { Poker } from './casino/Poker';
 import { Parchis } from './casino/Parchis';
 import { Sheet, Btn, Avatar } from './components/ui';
+import { AskPush } from './screens/Avisos';
 import { saveDNA, challengeViews } from './lib/store';
 import { PLAYABLES, GAME } from './lib/games';
 import { activeTournaments } from './lib/tournaments';
@@ -36,12 +37,21 @@ export default function App() {
   useEffect(() => { setPresence(nav.s); window.scrollTo(0, 0); }, [nav.s, !!me]);
   const go = (n: Nav) => setStack((st) => (['home', 'social', 'bazar', 'perfil', 'amigos'].includes(n.s) ? [{ s: 'home' }, ...(n.s === 'home' ? [] : [n])] : [...st, n]));
   const back = () => setStack((st) => (st.length > 1 ? st.slice(0, -1) : st));
-  // Enlace de invitación (…#amigo=KITT-XXX-XXX): abre Amigos con el código ya puesto (tras crear el avatar si hace falta)
+  // Enlaces con #: invitación (#amigo=KITT-XXX-XXX) y los que abren los avisos (#chat=uid, #retos, #amigos, #juego=id).
   useEffect(() => {
     if (!me) return;
-    const m = location.hash.match(/amigo=([\w-]+)/i); if (!m) return;
-    history.replaceState(null, '', location.pathname + location.search);
-    setStack([{ s: 'home' }, { s: 'amigos', p: { code: decodeURIComponent(m[1]) } }]);
+    const run = () => {
+      const h = location.hash; if (!h || h === '#' || /^#dev$/.test(h)) return;
+      const m = h.match(/(amigo|chat|juego)=([\w-]+)/i); const k = m ? m[1].toLowerCase() : h.replace('#', '').toLowerCase();
+      history.replaceState(null, '', location.pathname + location.search);
+      if (k === 'amigo') setStack([{ s: 'home' }, { s: 'amigos', p: { code: decodeURIComponent(m![2]) } }]);
+      else if (k === 'chat') setStack([{ s: 'home' }, { s: 'amigos', p: { chat: m![2] } }]);
+      else if (k === 'amigos') setStack([{ s: 'home' }, { s: 'amigos' }]);
+      else if (k === 'retos') setStack([{ s: 'home' }, { s: 'social', p: { tab: 'retos' } }]);
+      else if (k === 'juego' && GAME[m![2]]) { setStack([{ s: 'home' }]); setGameSheet(m![2]); }
+    };
+    run(); window.addEventListener('hashchange', run);
+    return () => window.removeEventListener('hashchange', run);
   }, [!!me]);
 
   if (!ready) return <div className="h-full flex flex-col items-center justify-center gap-4 grain"><div className="scale-150"><Logo /></div><div className="mono text-[11px] text-ink2">CONECTANDO CON LA COMUNIDAD…</div></div>;
@@ -83,6 +93,7 @@ export default function App() {
       </div>
       <div className="grid grid-cols-4 gap-2">{Object.values(GAME).filter((g) => isUnlocked(g.id) && !g.src).map((g) => <button key={g.id} onClick={() => { setPlaySheet(false); setGameSheet(g.id); }} className="brut bg-card p-1 lift"><Cover id={g.id} dna={me.dna} level={me.level} px={120} className="" /><div className="mono text-[8px] mt-1 truncate">{g.name}</div></button>)}</div>
     </Sheet>
+    <AskPush />
     <Toasts /><Popups />
   </div>;
 }
