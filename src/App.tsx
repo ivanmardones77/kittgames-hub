@@ -47,6 +47,8 @@ export default function App() {
       const h = location.hash; if (!h || h === '#' || /^#dev$/.test(h)) return;
       const dm = h.match(/duelo=([a-z0-9]{6,24}):([\w-]+)/i);
       if (dm) { history.replaceState(null, '', location.pathname + location.search); if (GAME[dm[2]]) setHashInvite({ room: dm[1], game: dm[2] }); return; }
+      const mm = h.match(/mesa=((poker|parchis|bingo)-[1-9](?:-[a-z0-9]{6,24})?)/i);
+      if (mm) { history.replaceState(null, '', location.pathname + location.search); setStack([{ s: 'home' }, { s: mm[2] as any, p: { mesa: mm[1] } }]); return; }
       const m = h.match(/(amigo|chat|juego)=([\w-]+)/i); const k = m ? m[1].toLowerCase() : h.replace('#', '').toLowerCase();
       history.replaceState(null, '', location.pathname + location.search);
       if (k === 'amigo') setStack([{ s: 'home' }, { s: 'amigos', p: { code: decodeURIComponent(m![2]) } }]);
@@ -87,9 +89,9 @@ export default function App() {
       {nav.s === 'play' && <PlayScreen key={JSON.stringify(nav.p)} p={nav.p} go={(n) => { back(); go(n); }} back={back} />}
       {nav.s === 'plaza' && <Plaza go={go} back={back} />}
       {nav.s === 'slots' && <Slots back={back} />}
-      {nav.s === 'bingo' && <Bingo back={back} />}
-      {nav.s === 'poker' && <Poker back={back} />}
-      {nav.s === 'parchis' && <Parchis back={back} />}
+      {nav.s === 'bingo' && <Bingo key={nav.p?.mesa || 'b'} back={back} p={nav.p} />}
+      {nav.s === 'poker' && <Poker key={nav.p?.mesa || 'p'} back={back} p={nav.p} />}
+      {nav.s === 'parchis' && <Parchis key={nav.p?.mesa || 'pa'} back={back} p={nav.p} />}
     </main>
     {!full && <BottomNav cur={nav.s} go={go} onPlay={() => setPlaySheet(true)} badge={toPlay} />}
     <GameSheet id={gameSheet} onClose={() => setGameSheet(null)} go={go} />
@@ -101,7 +103,7 @@ export default function App() {
       </div>
       <div className="grid grid-cols-4 gap-2">{Object.values(GAME).filter((g) => isUnlocked(g.id) && !g.src).map((g) => <button key={g.id} onClick={() => { setPlaySheet(false); setGameSheet(g.id); }} className="brut bg-card p-1 lift"><Cover id={g.id} dna={me.dna} level={me.level} px={120} className="" /><div className="mono text-[8px] mt-1 truncate">{g.name}</div></button>)}</div>
     </Sheet>
-    <DuelLayer hashInvite={hashInvite} clearHash={() => setHashInvite(null)} toPlay={(p) => setStack((st) => [...st.filter((n) => n.s !== 'play'), { s: 'play', p }])} />
+    <DuelLayer hashInvite={hashInvite} clearHash={() => setHashInvite(null)} toPlay={(p) => setStack((st) => [...st.filter((n) => n.s !== 'play'), { s: 'play', p }])} openMesa={(mesa) => setStack([{ s: 'home' }, { s: mesa.split('-')[0] as any, p: { mesa } }])} />
     <AskPush />
     <Toasts /><Popups />
   </div>;
