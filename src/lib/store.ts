@@ -9,6 +9,7 @@ import { GAME, verifyRun, RunReport } from './games';
 import { activeTournaments, pastTournaments, Tournament } from './tournaments';
 import { dayKey, weekKey, uid as mkUid, hashStr } from './rng';
 import { friendCode, parseCode } from './friends';
+import { registerSW, syncPush, enablePush, disablePush, setPushPrefs, testPush, pushSupport, pushSaved, permission, PushPrefs } from './push';
 
 export type Toast = { id: string; text: string; kind?: 'ok' | 'warn' | 'reward' };
 export interface Popup { kind: 'levelup' | 'streak' | 'reward' | 'info' | 'challenge'; title: string; body?: string; reward?: Reward; level?: number; chal?: Challenge }
@@ -16,10 +17,10 @@ interface State {
   ready: boolean; backend: Backend | null; me: PublicProfile | null; wallet: Wallet | null;
   others: PublicProfile[]; bots: PublicProfile[]; online: { uid: string; nick: string; screen?: string }[];
   toasts: Toast[]; popups: Popup[]; syncError: string | null; now: number;
-  msgs: DirectMsg[]; chatWith: string | null; readAt: Record<string, number>;
+  msgs: DirectMsg[]; chatWith: string | null; readAt: Record<string, number>; askPush: boolean;
 }
 function loadJSON0(k: string, d: any) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } }
-let state: State = { ready: false, backend: null, me: null, wallet: null, others: [], bots: botProfiles(), online: [], toasts: [], popups: [], syncError: null, now: Date.now(), msgs: [], chatWith: null, readAt: loadJSON0('kgh.dmread', {}) };
+let state: State = { ready: false, backend: null, me: null, wallet: null, others: [], bots: botProfiles(), online: [], toasts: [], popups: [], syncError: null, now: Date.now(), msgs: [], chatWith: null, readAt: loadJSON0('kgh.dmread', {}), askPush: false };
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 const setState = (p: Partial<State>) => { state = { ...state, ...p }; emit(); };
@@ -133,6 +134,7 @@ export async function boot() {
     } catch { /* sin sala */ }
   }
   setInterval(() => { setState({ now: Date.now(), bots: botProfiles() }); settleChallenges(); notifyMsgs(); }, 15000);
+  if (b.mode === 'cf') { registerSW(onSwMessage); if (pub) setTimeout(() => syncPush(b.uid), 4000); }
   if (pub) onSessionStart();
 }
 export function setPresence(screen: string) {
@@ -419,7 +421,7 @@ export function sendChallenge(game: string, seed: number, score: number, to: str
   me.chal = [...me.chal, { id, from: me.uid, to, game, seed, s: score, at: Date.now(), msg: msg?.slice(0, 60) }].slice(-30);
   bumpMission(w, 'chal_send'); commit(me, w);
   const rival = playerById(to);
-  toast(`Reto enviado a ${rival?.nick || 'tu rival'}`, 'reward');
+  toast(`Reto enviado a ${rival?.nick || 'tu rival'}`, 'reward'); maybeAskPush();
   try { state.backend?.room?.emit('ping', { to, text: `${me.nick} te ha retado en ${GAME[game].name}` }); } catch { /* */ }
 }
 export function casinoPayout(game: string, amount: number) {
@@ -470,7 +472,7 @@ export function addFriend(uid: string) {
   try { localStorage.setItem('kgh.fhide', JSON.stringify(hidden().filter((x) => x !== uid))); } catch { /* */ }
   const p = playerById(uid);
   if (!(me.friends || []).includes(uid)) commit({ ...me, friends: [...(me.friends || []), uid].slice(-150) }, null); else setState({});
-  toast(`${p?.nick || 'Tu amigo'} ya está en tus amigos`, 'reward');
+  toast(`${p?.nick || 'Tu amigo'} ya está en tus amigos`, 'reward'); maybeAskPush();
   try { state.backend?.room?.emit('ping', { to: uid, text: `${me.nick} te ha añadido como amigo` }); } catch { /* */ }
 }
 export function removeFriend(uid: string) {
@@ -557,7 +559,7 @@ export function sendMessage(to: string, k: DirectMsg['k'], v: string) {
     setState({ msgs: [...state.msgs, m] });
     b.dm.send(m).then((ok) => { if (!ok) { setState({ msgs: state.msgs.filter((x) => x.id !== m.id) }); toast('No se ha podido enviar. Vuelve a intentarlo', 'warn'); } });
   } else commit({ ...me, dm: [...(me.dm || []), m].slice(-40) }, null);
-  setState({ readAt: { ...state.readAt, [to]: m.at } });
+  setState({ readAt: { ...state.readAt, [to]: m.at } }); maybeAskPush();
 }
 
 // Avisos de mensajes nuevos: dentro de la app (aviso arriba) y, si das permiso, del sistema cuando no estás mirando.
@@ -580,12 +582,47 @@ function markReadQuiet(uid: string) { const last = messagesWith(uid).reduce((a, 
 export function notifPermission(): 'granted' | 'denied' | 'default' | 'unsupported' {
   try { return typeof Notification === 'undefined' ? 'unsupported' : Notification.permission; } catch { return 'unsupported'; }
 }
+// ---------- avisos con la app cerrada (Web Push) ----------
+function onSwMessage(m: any) {
+  if (!m || typeof m !== 'object') return;
+  if (m.type === 'kgh:open' && typeof m.url === 'string') { try { location.hash = new URL(m.url).hash || ''; } catch { /* */ } return; }
+  if (m.type !== 'kgh:push') return;
+  if (m.kind === 'msgs') { if (state.backend?.dm) pollDm(); return; } // el chat ya avisa dentro de la app
+  if (m.kind === 'amigos') return; // ya sale «X te ha añadido como amigo»
+  toast(`${String(m.title || '').slice(0, 40)}: ${String(m.body || '').slice(0, 80)}`, 'reward');
+}
+export const avisos = {
+  support: pushSupport, saved: pushSaved, permission,
+  async enable(prefs?: PushPrefs) {
+    const uid = state.backend?.uid; if (!uid) return 'error';
+    const r = await enablePush(uid, prefs);
+    if (r === 'ok') toast('Avisos activados en este dispositivo', 'reward');
+    else if (r === 'denied') toast('Sin permiso: actívalo en los ajustes del navegador para esta web', 'warn');
+    else if (r === 'ios-install') setState({ askPush: true });
+    else if (r === 'error') toast('No se han podido activar los avisos. Vuelve a intentarlo', 'warn');
+    setState({}); return r;
+  },
+  async disable() { const uid = state.backend?.uid; if (uid) await disablePush(uid); toast('Avisos desactivados en este dispositivo'); setState({}); },
+  async prefs(p: PushPrefs) { const uid = state.backend?.uid; if (uid) await setPushPrefs(uid, p); setState({}); },
+  async test() { const uid = state.backend?.uid; const ok = uid ? await testPush(uid) : false; toast(ok ? 'Aviso de prueba enviado: debería llegarte en unos segundos' : 'No se ha podido enviar el aviso de prueba', ok ? 'ok' : 'warn'); },
+  later() { setState({ askPush: false }); },
+};
+// Pregunta en buen momento (al añadir un amigo, retar o escribir), como mucho cada 3 días.
+function maybeAskPush() {
+  const sup = pushSupport(); if (sup !== 'ok' && sup !== 'ios-install') return;
+  if (pushSaved().on || permission() === 'denied') return;
+  const last = Number(loadJSON0('kgh.pushask', 0)); if (Date.now() - last < 3 * 86400000) return;
+  try { localStorage.setItem('kgh.pushask', String(Date.now())); } catch { /* */ }
+  setTimeout(() => setState({ askPush: true }), 900);
+}
 export async function enableNotifications() {
+  if (pushSupport() === 'ok' || pushSupport() === 'ios-install') { await avisos.enable(); return; }
   try { const r = await Notification.requestPermission(); setState({}); if (r === 'granted') { toast('Avisos activados'); systemNotify('KITTGAMES HUB', 'Así te llegarán los mensajes de tus amigos'); } else toast('Sin permiso para avisos. Puedes darlo en los ajustes del navegador', 'warn'); }
   catch { toast('Este navegador no permite avisos aquí', 'warn'); }
 }
 function systemNotify(title: string, body: string) {
   try {
+    if (pushSaved().on) return; // ya llega por Web Push
     if (notifPermission() !== 'granted' || (typeof document !== 'undefined' && document.visibilityState === 'visible' && document.hasFocus())) return;
     const n = new Notification(title, { body, tag: 'kgh-dm', icon: undefined });
     n.onclick = () => { try { window.focus(); n.close(); } catch { /* */ } };
