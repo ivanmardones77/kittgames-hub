@@ -22,7 +22,7 @@ export async function tableInfo(mesa: string): Promise<number | null> {
 }
 const cleanSeats = (s: any) => (s && Array.isArray(s.seats) ? { ...s, seats: s.seats.map((x: any) => ({ ...x, uid: str(x?.uid, 80), nick: str(x?.nick, 18) || 'Jugador', dna: sanitizeDNA(x?.dna), bot: !!x?.bot })) } : s);
 
-export function useTable<S extends { v: number }, A>(game: string, tableNo: number, engine: Engine<S, A>, opts: { bots: SeatInfo[]; seatCount: number; enabled: boolean }) {
+export function useTable<S extends { v: number }, A>(game: string, tableNo: number | string, engine: Engine<S, A>, opts: { bots: SeatInfo[]; seatCount: number; enabled: boolean }) {
   const me = useStore((s) => s.me)!;
   const backend = useStore((s) => s.backend);
   const [sub, setSub] = useState<any>(null);

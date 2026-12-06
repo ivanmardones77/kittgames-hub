@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Users } from 'lucide-react';
+import { Users, Lock } from 'lucide-react';
 import { useStore, casinoRound, toast, setPresence } from '../lib/store';
 import { Avatar, Btn, BotTag, cx } from '../components/ui';
 import { CasinoFrame, FitBox } from './common';
@@ -9,6 +9,7 @@ import { g } from '../lib/gart';
 import { useTable, botSeats, tableServer, tableInfo } from './table';
 import { holdemEngine, HState, HAct, Card, RANKS, SUITS, toCall, betSize, best7 } from './holdem';
 import { ChatBar, useBubbles, Bubble } from './TableChat';
+import { InviteButton, newMesaId, parseMesa, canInvite } from './Invite';
 
 const TABLES = [
   { n: 1, name: 'Mesa Bronce', stake: 20, color: '#B87333' },
@@ -31,8 +32,11 @@ function Chips({ n }: { n: number }) {
   return <div className="flex items-center gap-1 bg-black/55 text-white rounded-full pl-0.5 pr-2 py-0.5 mono text-[11px] shadow"><img src={g('po_fichas')} alt="" className="w-5 h-5 object-contain" />{fmt(n)}</div>;
 }
 
-export function Poker({ back }: { back: () => void }) {
-  const [table, setTable] = useState<number | null>(null);
+export function Poker({ back, p }: { back: () => void; p?: { mesa?: string } }) {
+  const init = p?.mesa ? parseMesa(p.mesa) : null;
+  const [table, setTable] = useState<number | null>(init && init.game === 'poker' ? init.n : null);
+  const [tkey, setKey] = useState<string>(init && init.game === 'poker' ? init.key : '');
+  const [priv, setPriv] = useState(1);
   const online = useStore((s) => s.online);
   const w = useStore((s) => s.wallet)!;
   // con servidor online, cuántos jugadores reales hay en cada mesa
@@ -44,7 +48,7 @@ export function Poker({ back }: { back: () => void }) {
     poll(); const k = setInterval(poll, 8000);
     return () => { alive = false; clearInterval(k); };
   }, [table]);
-  if (table) return <PokerTable t={TABLES[table - 1]} back={() => setTable(null)} />;
+  if (table) return <PokerTable t={TABLES[table - 1]} tkey={tkey || String(table)} back={() => (init ? back() : setTable(null))} />;
   return <CasinoFrame id="poker" back={back}>
     <div className="max-w-[520px] mx-auto p-3">
       <div className="relative rounded-2xl overflow-hidden brut hard mb-4 p-4" style={{ backgroundImage: `url(${g('po_tapete')})`, backgroundSize: 'cover' }}>
@@ -55,12 +59,18 @@ export function Poker({ back }: { back: () => void }) {
       <div className="flex flex-col gap-3">{TABLES.map((t) => {
         const here = srv[t.n] ?? online.filter((p) => p.screen === `poker:${t.n}`).length;
         const buy = 40 * t.stake;
-        return <button key={t.n} onClick={() => { if (w.coins < buy) { toast(`Necesitas ${fmt(buy)} monedas para sentarte`, 'warn'); return; } setTable(t.n); }} className="brut bg-card p-3 flex items-center gap-3 text-left lift">
+        return <button key={t.n} onClick={() => { if (w.coins < buy) { toast(`Necesitas ${fmt(buy)} monedas para sentarte`, 'warn'); return; } setKey(''); setTable(t.n); }} className="brut bg-card p-3 flex items-center gap-3 text-left lift">
           <div className="w-14 h-14 rounded-full flex items-center justify-center shadow-inner" style={{ background: `radial-gradient(circle at 35% 30%, #fff8, ${t.color})` }}><img src={g('po_fichas')} alt="" className="w-10" /></div>
           <div className="flex-1"><div className="font-display font-black uppercase">{t.name}</div><div className="mono text-[11px] text-ink2">Ciegas {t.stake / 2}/{t.stake} · entrada {fmt(buy)}</div></div>
           <div className="mono text-[11px] flex items-center gap-1 brut bg-bg2 px-2 py-1"><Users size={13} />{here}/4</div>
         </button>;
       })}</div>
+      {canInvite() && <div className="brut hard-sm bg-card p-3 mt-4">
+        <div className="flex items-center gap-2 font-display font-black uppercase"><Lock size={16} />Mesa privada con amigos</div>
+        <p className="font-serif text-ink2 text-[14px] mb-2">Crea tu mesa e invita a tus amigos. Solo entra quien invites; los asientos libres los ocupan bots.</p>
+        <div className="flex gap-1.5 mb-2">{TABLES.map((t) => <button key={t.n} onClick={() => setPriv(t.n)} className={cx('brut px-2.5 h-9 mono text-[11px]', priv === t.n ? 'bg-accent text-accentInk' : 'bg-bg2')}>{t.name.replace('Mesa ', '')} {t.stake / 2}/{t.stake}</button>)}</div>
+        <Btn className="w-full" onClick={() => { const buy = 40 * TABLES[priv - 1].stake; if (w.coins < buy) { toast(`Necesitas ${fmt(buy)} monedas para sentarte`, 'warn'); return; } setKey(`${priv}-${newMesaId()}`); setTable(priv); }}><Users size={16} />Crear mesa e invitar</Btn>
+      </div>}
     </div>
   </CasinoFrame>;
 }
@@ -80,14 +90,15 @@ function useHorizontal() {
   return h;
 }
 
-function PokerTable({ t, back }: { t: typeof TABLES[number]; back: () => void }) {
+function PokerTable({ t, tkey, back }: { t: typeof TABLES[number]; tkey: string; back: () => void }) {
   const me = useStore((s) => s.me)!;
   const eng = useMemo(() => holdemEngine(t.stake), [t.stake]);
   const bots = useMemo(() => botSeats(6), []);
-  const T = useTable<HState, HAct>('poker', t.n, eng, { bots, seatCount: 4, enabled: true });
+  const T = useTable<HState, HAct>('poker', tkey, eng, { bots, seatCount: 4, enabled: true });
+  const privada = tkey.includes('-');
   const s = T.state;
   const bubbles = useBubbles(T.chat);
-  useEffect(() => { setPresence(`poker:${t.n}`); return () => setPresence('casino'); }, []);
+  useEffect(() => { setPresence(`poker:${tkey}`); return () => setPresence('casino'); }, []);
   // arranque: el anfitrión reparte; un invitado espera el estado y, si no llega, lo pide
   useEffect(() => {
     if (s) return;
@@ -126,12 +137,12 @@ function PokerTable({ t, back }: { t: typeof TABLES[number]; back: () => void })
 
   return <CasinoFrame id="poker" back={back} fit>
     <div className={cx('flex-1 min-h-0 flex flex-col w-full mx-auto px-3 pt-2', horiz ? 'max-w-[980px]' : 'max-w-[560px]')}>
-      <ChatBar chat={T.chat} say={T.say} online={T.online} humans={T.humans} bots={T.state ? (T.state as any).seats?.filter((x: any) => x.bot).length : undefined} />
+      <ChatBar chat={T.chat} say={T.say} online={T.online} humans={T.humans} bots={T.state ? (T.state as any).seats?.filter((x: any) => x.bot).length : undefined} extra={<InviteButton mesa={`poker-${tkey}`} here={T.humans.map((h) => h.uid)} />} />
       <FitBox w={TW} h={TH}><div className="relative w-full h-full">
         {horiz
           ? <img src={g('po_mesa')} alt="" className="absolute object-contain" style={{ width: 440, height: 680, left: 120, top: -120, transform: 'rotate(90deg)' }} draggable={false} />
           : <img src={g('po_mesa')} alt="" className="absolute inset-0 w-full h-full object-contain" draggable={false} />}
-        <div className={cx('absolute -translate-x-1/2 mono text-[10px] text-white/70 tracking-widest', horiz ? 'left-[24%] top-[12%] -rotate-12' : 'left-1/2 top-[4%]')}>{t.name.toUpperCase()} · {t.stake / 2}/{t.stake}</div>
+        <div className={cx('absolute -translate-x-1/2 mono text-[10px] text-white/70 tracking-widest', horiz ? 'left-[24%] top-[12%] -rotate-12' : 'left-1/2 top-[4%]')}>{privada ? '🔒 PRIVADA' : t.name.toUpperCase()} · {t.stake / 2}/{t.stake}</div>
         {/* mesa central */}
         <div className={cx('absolute left-1/2 -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-2', horiz ? 'top-[48%]' : 'top-1/2')}>
           <div className="flex gap-1">{[0, 1, 2, 3, 4].map((k) => s?.board[k] ? <motion.div key={k + '-' + s.hand} initial={{ rotateY: 90, y: -10 }} animate={{ rotateY: 0, y: 0 }}><PlayingCard c={s.board[k]} w={40} /></motion.div> : <div key={k} className="rounded-md border border-white/20 bg-black/15" style={{ width: 40, height: 56 }} />)}</div>

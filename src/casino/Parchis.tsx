@@ -7,6 +7,8 @@ import { shuffle, mulberry32, newSeed, fmt } from '../lib/rng';
 import { DNA } from '../lib/avatar/dna';
 import { useTable, botSeats, SeatInfo, Engine } from './table';
 import { ChatBar, useBubbles, Bubble } from './TableChat';
+import { InviteButton, newMesaId, parseMesa, canInvite } from './Invite';
+import { Lock, Users } from 'lucide-react';
 import { setPresence } from '../lib/store';
 import { g as gart } from '../lib/gart';
 
@@ -21,18 +23,21 @@ function tintPawns(cols: string[]): Promise<string[]> {
 
 import { PATH, S, SAFE, HOME, COLORS, META_RC, absOf, legal, PARCHIS, Game, PAct, RC } from './parchis-engine';
 
-export function Parchis({ back }: { back: () => void }) {
+export function Parchis({ back, p }: { back: () => void; p?: { mesa?: string } }) {
   const me = useStore((s) => s.me)!; const w = useStore((s) => s.wallet)!;
+  const init = p?.mesa ? parseMesa(p.mesa) : null;
   const [bet, setBet] = useState(100);
+  const [tkey, setKey] = useState<string>(init && init.game === 'parchis' ? init.key : '1');
   const [inTable, setIn] = useState(false);
   const bots = useMemo(() => botSeats(6), []);
-  const T = useTable<Game, PAct>('parchis', 1, PARCHIS, { bots, seatCount: 4, enabled: inTable });
+  const T = useTable<Game, PAct>('parchis', tkey, PARCHIS, { bots, seatCount: 4, enabled: inTable });
+  const privada = tkey.includes('-');
   const g = T.state;
   const ME = T.mySeat;
   const bubbles = useBubbles(T.chat);
   const [pawns, setPawns] = useState<string[]>([]);
   useEffect(() => { tintPawns(COLORS).then(setPawns); }, []);
-  useEffect(() => { if (!inTable) return; setPresence('parchis:1'); return () => setPresence('casino'); }, [inTable]);
+  useEffect(() => { if (!inTable) return; setPresence(`parchis:${tkey}`); return () => setPresence('casino'); }, [inTable]);
   const dnaOf = (a: number): DNA => g?.seats[a]?.dna || me.dna;
   const nameOf = (a: number) => (a === ME ? 'Tú' : g?.seats[a]?.nick || '…');
   const [rolling, setRolling] = useState(false);
@@ -69,10 +74,17 @@ export function Parchis({ back }: { back: () => void }) {
           <p className="font-serif text-[14px] text-ink2">Sales con 5. El 6 repite (cuenta 7 si no te quedan fichas en casa). Comer cuenta 20 y llegar a meta 10. Gana quien meta sus 4 fichas. Premio: {fmt(bet * 3.6)}.</p>
         </div>
         <div className="mb-3"><BetPicker value={bet} options={[50, 100, 200, 500]} onChange={setBet} /></div>
+        {init && <div className="brut bg-card p-2 mb-3 mono text-[11px] flex items-center gap-1.5"><Lock size={13} />Te han invitado a una mesa privada. Elige tu apuesta y siéntate.</div>}
         <Btn className="w-full !min-h-[56px]" onClick={sit} disabled={w.coins < bet}>Sentarse · {bet}</Btn>
+        {canInvite() && !init && <div className="brut hard-sm bg-card p-3 mt-4">
+          <div className="flex items-center gap-2 font-display font-black uppercase"><Lock size={16} />Mesa privada con amigos</div>
+          <p className="font-serif text-ink2 text-[14px] mb-2">Crea tu mesa e invita a tus amigos. Solo entra quien invites; los asientos libres los ocupan bots.</p>
+          <Btn kind="ghost" className="w-full" disabled={w.coins < bet} onClick={() => { setKey(`1-${newMesaId()}`); setTimeout(sit, 0); }}><Users size={16} />Crear mesa e invitar · {bet}</Btn>
+        </div>}
     </div>}
     {inTable && <div className="flex-1 min-h-0 flex flex-col w-full max-w-[560px] lg:max-w-[900px] mx-auto px-3 pt-2">
-      <ChatBar chat={T.chat} say={T.say} online={T.online} humans={T.humans} bots={g ? g.seats.filter((x) => x.bot).length : undefined} />
+      <ChatBar chat={T.chat} say={T.say} online={T.online} humans={T.humans} bots={g ? g.seats.filter((x) => x.bot).length : undefined} extra={<InviteButton mesa={`parchis-${tkey}`} here={T.humans.map((h) => h.uid)} />} />
+      {privada && <div className="mono text-[10px] text-ink2 -mt-1 mb-1">🔒 MESA PRIVADA</div>}
       {!g && <div className="brut bg-card p-6 text-center font-serif text-ink2">Preparando la mesa…</div>}
       {g && <>
         <FitBox w={400} h={400} max={2.4}>
