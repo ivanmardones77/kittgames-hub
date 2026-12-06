@@ -2,8 +2,8 @@
 // en el artefacto de claude.ai no hay service worker. En iPhone solo funciona con la web añadida a la pantalla de inicio.
 import { serverBase } from './server';
 
-export type PushPrefs = { msgs: boolean; retos: boolean; amigos: boolean; records: boolean };
-export const DEFAULT_PREFS: PushPrefs = { msgs: true, retos: true, amigos: true, records: true };
+export type PushPrefs = { msgs: boolean; retos: boolean; amigos: boolean; records: boolean; club: boolean };
+export const DEFAULT_PREFS: PushPrefs = { msgs: true, retos: true, amigos: true, records: true, club: true };
 export type PushSupport = 'ok' | 'ios-install' | 'no-server' | 'unsupported';
 
 export const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
