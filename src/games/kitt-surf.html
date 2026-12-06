@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="es" data-kgh-game="kitt-surf">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>KITT SURF · KITTGAMES</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}canvas{display:block}</style>
+<script>/*KGH_BRIDGE*/</script></head>
+<body>
+<script>
+// KITT SURF — mantén pulsado para pegarte a la ola y suelta para salir volando. Aterriza en bajada para coger velocidad.
+// Detrás viene la OLA GIGANTE: si te alcanza, se acaba. Avatar completo (body.idle / body.jump / body.win) sobre la tabla.
+// Paso fijo 1/120 s y olas generadas con la semilla del hub: misma semilla = mismo mar. Los efectos usan Math.random.
+(function () {
+  var K = window.KGH, cv = K.canvas('#0B2A4A'), ctx = cv.ctx, W = cv.W, H = cv.H;
+  var STEP = 1 / 120, G = 1050, DIVE = 2700, PX = 110, R, st, P = K.particles();
+  var ac = null;
+  function tone(f0, f1, dur, type, vol, delay) {
+    if (K.opts.sound === false) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      var t = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.07, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.03);
+    } catch (e) {}
+  }
+  function splashSnd(v) {
+    if (K.opts.sound === false) return;
+    try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); var n = ac.sampleRate * 0.25, b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0); for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
+      var s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'lowpass'; f.frequency.value = 900; g.gain.value = v || 0.08; s.buffer = b; s.connect(f).connect(g).connect(ac.destination); s.start(); } catch (e) {}
+  }
+  var SND = {
+    perfect: function (c) { var b = 523 * Math.pow(1.122, Math.min(6, c)); tone(b, b * 1.5, 0.12, 'triangle', 0.07); tone(b * 1.5, b * 2, 0.16, 'triangle', 0.05, 0.08); },
+    plaf: function () { splashSnd(0.12); tone(160, 70, 0.25, 'sine', 0.06); },
+    land: function () { splashSnd(0.05); },
+    shell: function () { tone(1250, 1870, 0.09, 'triangle', 0.05); },
+    warn: function () { tone(110, 90, 0.18, 'sawtooth', 0.025); },
+    hit: function () { splashSnd(0.16); tone(200, 45, 0.6, 'sawtooth', 0.06); },
+  };
+  // ---------- mar (puntos clave alternos valle/cresta con interpolación coseno) ----------
+  function addKey() {
+    var kp = st.kp, l = kp[kp.length - 1], n = kp.length, valley = n % 2 === 0;
+    var wseg = 200 + R() * 180 + Math.min(170, n * 3);
+    var y = valley ? 470 + R() * 35 : Math.max(210, 470 - (80 + R() * 90 + Math.min(110, n * 2.6)));
+    kp.push({ x: l.x + wseg, y: y });
+    if (!valley && n > 2 && R() < 0.7) { // conchas sobre la cresta: hay que volar para cogerlas
+      var hgt = 50 + R() * 120, cnt = 3;
+      for (var i = 0; i < cnt; i++) st.shells.push({ x: l.x + wseg + (i - 1) * 34 + wseg * 0.35, y: y - hgt - Math.sin((i / 2) * Math.PI) * 25, got: false });
+    }
+  }
+  function seg(x) {
+    var kp = st.kp; while (kp[kp.length - 1].x < x + 1600) addKey();
+    var i = st.ki; while (i > 0 && kp[i].x > x) i--; while (i < kp.length - 2 && kp[i + 1].x <= x) i++; st.ki = i; return i;
+  }
+  function hAt(x) { var kp = st.kp, i = seg(x), a = kp[i], b = kp[i + 1], u = (x - a.x) / (b.x - a.x); return a.y + (b.y - a.y) * (1 - Math.cos(Math.PI * u)) / 2; }
+  function slopeAt(x) { var kp = st.kp, i = seg(x), a = kp[i], b = kp[i + 1], u = (x - a.x) / (b.x - a.x); return (b.y - a.y) * Math.PI / 2 * Math.sin(Math.PI * u) / (b.x - a.x); }
+  function reset() {
+    R = K.rng(K.seed);
+    st = { t: 0, acc: 0, alive: true, score: 0, kp: [{ x: -400, y: 480 }, { x: 60, y: 480 }, { x: 330, y: 330 }], ki: 0, shells: [],
+      p: { x: 60, y: 480, s: 300, vx: 0, vy: 0, air: false, airT: 0, ang: 0 }, dive: false, combo: 0, perfects: 0, bonus: 0, shellsN: 0, maxAir: 0,
+      wave: -330, z: 1, camY: 0, msg: null, flash: 0, shake: 0, foam: [] };
+    seg(0);
+  }
+  // ---------- control: mantener = bajar con fuerza ----------
+  function down(e) { if (e) e.preventDefault(); if (!st || !st.alive) return; if (!st.dive) K.input(); st.dive = true; }
+  function up() { if (st) st.dive = false; }
+  addEventListener('pointerdown', down); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  addEventListener('keydown', function (e) { if (e.code === 'Space' || e.code === 'ArrowDown') { if (!e.repeat) down(); } });
+  addEventListener('keyup', function (e) { if (e.code === 'Space' || e.code === 'ArrowDown') up(); });
+  // ---------- simulación ----------
+  function sim(dt) {
+    st.t += dt; var t = st.t, p = st.p, g = G + (st.dive ? DIVE : 0);
+    if (!p.air) {
+      var sl = slopeAt(p.x), n = Math.sqrt(1 + sl * sl), cs = 1 / n, sn = sl / n;
+      p.s += g * sn * dt - p.s * 0.1 * dt; p.s = Math.max(120, Math.min(950, p.s));
+      var vy = p.s * sn; p.x += p.s * cs * dt;
+      var sl2 = slopeAt(p.x), surfVy = p.s * cs * sl2;
+      if (!st.dive && vy + g * dt < surfVy - 6) { p.air = true; p.airT = 0; p.vx = p.s * cs; p.vy = vy; p.y = hAt(p.x) - 0.5; }
+      else p.y = hAt(p.x);
+      p.ang = Math.atan(sl2);
+    } else {
+      p.airT += dt; p.vy += g * dt; p.vx *= 1 - 0.02 * dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      p.ang += (Math.atan2(p.vy, p.vx) * 0.8 - p.ang) * Math.min(1, dt * 6);
+      var hy = hAt(p.x); if (p.y >= hy) land(hy);
+    }
+    // la ola gigante: acelera con el tiempo y nunca se queda demasiado lejos
+    st.wave += (150 + t * 3.2 + t * t * 0.012) * dt; if (st.wave < p.x - 950) st.wave = p.x - 950;
+    if (p.x < st.wave + 18) return die();
+    for (var i = 0; i < st.shells.length; i++) { var c = st.shells[i]; if (!c.got && Math.abs(c.x - p.x) < 22 && Math.abs(c.y - (p.y - 30)) < 32) { c.got = true; st.shellsN++; st.bonus += 20; SND.shell(); fxBurst(c.x, c.y, '#FDE68A', 10, 120); } }
+    if (st.shells.length > 60) st.shells = st.shells.filter(function (c) { return c.x > p.x - 400; });
+    st.score = Math.floor(p.x / 15) + st.bonus;
+    K.track(t, p.x, p.y, p.ang * 100);
+    if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) K.score(st.score, t);
+  }
+  function land(hy) {
+    var p = st.p, sl = slopeAt(p.x), n = Math.sqrt(1 + sl * sl), tx = 1 / n, ty = sl / n, v = Math.hypot(p.vx, p.vy), dot = (p.vx * tx + p.vy * ty) / (v || 1);
+    p.air = false; p.y = hy; st.maxAir = Math.max(st.maxAir, p.airT);
+    var airPts = p.airT > 0.45 ? Math.round(p.airT * 25) : 0;
+    if (dot > 0.9 && sl > 0.06) { st.combo = Math.min(9, st.combo + 1); st.perfects++; p.s = Math.min(950, v * dot * 1.06 + 90); st.bonus += 25 * Math.min(6, st.combo) + airPts; st.msg = { txt: st.combo > 1 ? '¡PERFECTO! ×' + st.combo : '¡PERFECTO!', c: '#FDE68A', t: 0 }; SND.perfect(st.combo); fxBurst(p.x, hy, '#FDE68A', 14, 160); if (st.combo === 1 || st.combo % 3 === 0) K.pop('art.ui_perfecto', W / 2, 170, 210); }
+    else if (dot > 0.8) { p.s = Math.max(120, v * dot); st.bonus += airPts; SND.land(); fxBurst(p.x, hy, '#E0F2FE', 10, 120); if (dot < 0.9) st.combo = 0; }
+    else { p.s = Math.max(120, v * dot * 0.55); st.combo = 0; st.msg = { txt: '¡PLAF!', c: '#93C5FD', t: 0 }; st.shake = 0.25; SND.plaf(); fxBurst(p.x, hy, '#E0F2FE', 22, 200); }
+  }
+  function die() {
+    if (!st.alive) return; st.alive = false; st.shake = 0.6; st.flash = 0.2; K.track(st.t, st.p.x, st.p.y, st.p.ang * 100, true); SND.hit();
+    fxBurst(st.p.x, st.p.y, '#FFFFFF', 30, 240);
+    setTimeout(function () { K.end(st.score, { metros: Math.floor(st.p.x / 10), perfectos: st.perfects, conchas: st.shellsN }); }, 1000);
+  }
+  // ---------- cámara: mundo -> pantalla ----------
+  function sx(x) { return PX + (x - st.p.x) * st.z; }
+  function sy(y) { return H - (560 - y) * st.z + st.camY; }
+  function fxBurst(x, y, c, n, s) { P.burst(sx(x), sy(y), c, n, s); }
+  // ---------- dibujo ----------
+  var last = 0;
+  function frame(ts) {
+    var dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts;
+    if (st.alive) { st.acc += dt; while (st.acc >= STEP && st.alive) { sim(STEP); st.acc -= STEP; } }
+    draw(dt); requestAnimationFrame(frame);
+  }
+  function drawRider(x, y, ang, alpha, pre) {
+    ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); ctx.rotate(ang);
+    var tb = K.img('art.surf_tabla'), bw = 66 * st.z, bh = 14 * st.z;
+    if (tb) { var th = bw * tb.height / tb.width * 1.3; ctx.drawImage(tb, -bw / 2, -th * 0.7, bw, th); } else { ctx.fillStyle = '#F97316'; ctx.strokeStyle = '#131210'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(0, -bh * 0.25, bw / 2, bh / 2.6, 0, 0, 7); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#FFF6EC'; ctx.fillRect(-bw / 2 + 8, -bh * 0.3, bw - 16, 2.5); }
+    var key = pre + (pre === 'body.' && st.msg && st.msg.t < 0.6 && st.msg.c === '#FDE68A' ? 'win' : 'idle');
+    var im = K.img(key) || K.img(pre + 'idle') || K.img(pre + 'run1'), hh = 84 * st.z;
+    if (im) { var ww = hh * (im.width / im.height); ctx.drawImage(im, -ww / 2, -hh - bh * 0.3, ww, hh); } else K.drawDefault(ctx, 0, -bh * 0.3, hh);
+    ctx.restore();
+  }
+  function draw(dt) {
+    var p = st.p;
+    var zt = Math.max(0.62, Math.min(1, 1 - Math.max(0, 170 - p.y) / 720)); st.z += (zt - st.z) * Math.min(1, dt * 4);
+    var ry = sy(p.y), ct = 0; if (ry < 120) ct = 120 - ry; st.camY += (ct - st.camY) * Math.min(1, dt * 5); if (st.camY < 0.5 && ct === 0) st.camY = 0;
+    cv.begin();
+    var shx = st.shake > 0 ? (Math.random() - 0.5) * 12 * st.shake : 0; st.shake = Math.max(0, st.shake - dt);
+    ctx.save(); ctx.translate(shx, 0);
+    // cielo
+    var bg = K.img('art.surf_bg');
+    if (bg) { var bh = H * 0.82, bw = bg.width * bh / bg.height, off = ((p.x * 0.08) % bw + bw) % bw; for (var bx = -off; bx < W; bx += bw - 1) ctx.drawImage(bg, bx, st.camY * 0.3 - 20, bw, bh); }
+    else { var gs = ctx.createLinearGradient(0, 0, 0, H * 0.7); gs.addColorStop(0, '#1E3A8A'); gs.addColorStop(0.55, '#F472B6'); gs.addColorStop(1, '#FDBA74'); ctx.fillStyle = gs; ctx.fillRect(0, 0, W, H); ctx.fillStyle = '#FDE68A'; ctx.beginPath(); ctx.arc(250, 300 + st.camY * 0.3, 46, 0, 7); ctx.fill(); }
+    // mar del fondo (paralaje)
+    ctx.fillStyle = 'rgba(8,145,178,.85)'; ctx.beginPath(); ctx.moveTo(0, H);
+    for (var x0 = 0; x0 <= W; x0 += 8) ctx.lineTo(x0, sy(400) - 30 + Math.sin((x0 + p.x * 0.3) * 0.02 + st.t) * 8); ctx.lineTo(W, H); ctx.fill();
+    // olas principales
+    var gw = ctx.createLinearGradient(0, sy(230), 0, H); gw.addColorStop(0, '#22D3EE'); gw.addColorStop(0.45, '#0891B2'); gw.addColorStop(1, '#0C4A6E');
+    ctx.fillStyle = gw; ctx.beginPath(); ctx.moveTo(0, H + 10);
+    var pts = [];
+    for (var s = 0; s <= W + 4; s += 4) { var wx = p.x + (s - PX) / st.z, yy = sy(hAt(wx)); pts.push(yy); ctx.lineTo(s, yy); }
+    ctx.lineTo(W + 4, H + 10); ctx.closePath(); ctx.fill();
+    // brillos y espuma de la cresta
+    ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 4 * st.z; ctx.lineJoin = 'round'; ctx.beginPath(); pts.forEach(function (yy, i) { if (i) ctx.lineTo(i * 4, yy); else ctx.moveTo(0, yy); }); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; for (var f = 0; f < pts.length; f += 5) { var fy = pts[f] + 10 + ((f * 37 + Math.floor(p.x / 4)) % 17); ctx.fillRect(f * 4, fy, 6, 2); }
+    // conchas
+    var sh = K.img('art.surf_concha');
+    st.shells.forEach(function (c) { if (c.got) return; var X = sx(c.x), Y = sy(c.y); if (X < -20 || X > W + 20) return; var b = Math.sin(st.t * 5 + c.x) * 3;
+      if (sh) K.drawFit(ctx, sh, X - 13, Y - 13 + b, 26, 26); else { ctx.fillStyle = '#FBCFE8'; ctx.strokeStyle = '#131210'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(X, Y + b, 10, Math.PI, 0); ctx.lineTo(X, Y + b + 10); ctx.closePath(); ctx.fill(); ctx.stroke(); } });
+    // fantasma (mismo mar)
+    var gh = K.ghostAt(st.t);
+    if (gh) {
+      var gx = sx(gh.a), gy = sy(gh.b), nick = K.ghost.nick;
+      if (gh.done) { if (gx > -30 && gx < W + 30) { K.text(ctx, '✖', gx, gy - 20, 26, '#0EA5B7'); K.ghostTag(ctx, gx, gy - 46, nick); } if (!st.passed && st.alive && p.x > gh.a) { st.passed = 1; st.passMsg = 1.8; SND.perfect(4); } }
+      else if (gx > W - 16) K.ghostTag(ctx, W - 54, 130, nick + ' ►', 11);
+      else if (gx < 16) K.ghostTag(ctx, 54, 130, '◄ ' + nick, 11);
+      else { drawRider(gx, gy, gh.c / 100, 0.42, K.img('ghost.body.idle') ? 'ghost.body.' : 'body.'); K.ghostTag(ctx, gx, gy - 96 * st.z, nick); }
+    }
+    // Kitt
+    if (st.alive || st.t < 0.1) {
+      drawRider(sx(p.x), sy(p.y), p.ang, 1, 'body.');
+      if (!p.air && p.s > 380 && Math.random() < 0.7) P.burst(sx(p.x) - 26 * st.z, sy(p.y) - 2, 'rgba(255,255,255,.9)', 1, 60);
+      if (st.dive && !p.air) { ctx.fillStyle = 'rgba(255,255,255,.5)'; ctx.fillRect(sx(p.x) - 40, sy(p.y) + 2, 22, 2); }
+    }
+    P.step(ctx, dt);
+    // la ola gigante
+    var wxs = sx(st.wave);
+    if (wxs > -160) {
+      var gr = ctx.createLinearGradient(wxs - 160, 0, wxs + 20, 0); gr.addColorStop(0, '#0C4A6E'); gr.addColorStop(0.7, '#0EA5E9'); gr.addColorStop(1, '#E0F2FE');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(-10, H); ctx.lineTo(-10, sy(120)); ctx.quadraticCurveTo(wxs - 20, sy(40), wxs + 30, sy(170)); ctx.quadraticCurveTo(wxs - 10, sy(150), wxs, sy(300)); ctx.lineTo(wxs + 10, H); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(wxs - 120, sy(80)); ctx.quadraticCurveTo(wxs - 20, sy(40), wxs + 30, sy(170)); ctx.stroke();
+      if (Math.random() < 0.8) P.burst(wxs + Math.random() * 20, sy(150 + Math.random() * 300), '#FFFFFF', 1, 90);
+      var gap = sx(p.x) - wxs;
+      if (st.alive && gap < 130) { ctx.fillStyle = 'rgba(14,165,233,' + (0.1 + 0.08 * Math.sin(st.t * 12)) + ')'; ctx.fillRect(0, 0, W, H); if (Math.floor(st.t * 3) !== st.warnT) { st.warnT = Math.floor(st.t * 3); SND.warn(); } }
+    } else if (st.alive) { var dist = Math.round((p.x - st.wave) / 10); if (dist < 90) K.text(ctx, '◄ OLA ' + dist + ' m', 56, 124, 12, '#BAE6FD'); }
+    ctx.restore();
+    if (st.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + st.flash + ')'; ctx.fillRect(0, 0, W, H); st.flash = Math.max(0, st.flash - dt); }
+    K.drawPops(ctx, dt);
+    // HUD
+    K.text(ctx, String(st.score), W / 2, 56, 44, '#FFF6EC');
+    K.text(ctx, Math.floor(p.x / 10) + ' m   ·   ' + Math.round(p.air ? Math.hypot(p.vx, p.vy) / 10 : p.s / 10) + ' km/h', W / 2, 92, 13, '#E0F2FE');
+    if (st.msg) { st.msg.t += dt; var m = st.msg; if (m.t > 1) st.msg = null; else { ctx.globalAlpha = Math.min(1, (1 - m.t) * 3); K.text(ctx, m.txt, sx(p.x) + 10, sy(p.y) - 120 * st.z - m.t * 30, 18, m.c); ctx.globalAlpha = 1; } }
+    if (st.passMsg > 0) { st.passMsg -= dt; K.text(ctx, '¡HAS SUPERADO A ' + K.ghost.nick + '!', W / 2, 140, 18, '#0EA5B7'); }
+    if (!st.alive) K.text(ctx, '¡TE PILLÓ LA OLA!', W / 2, H / 2 - 40, 24, '#E0F2FE');
+    if (st.t < 4 && st.alive) { K.text(ctx, 'MANTÉN PULSADO EN LAS BAJADAS', W / 2, 586, 13, '#FFF6EC'); K.text(ctx, 'SUELTA EN LAS SUBIDAS PARA VOLAR', W / 2, 608, 13, '#FFF6EC'); }
+    cv.end();
+  }
+  reset();
+  requestAnimationFrame(function (ts) { last = ts; draw(0); }); K.redraw = function () { draw(0); };
+  K.onStart(function () { reset(); requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); }); });
+  window.__surf = { state: function () { return st; }, slopeAt: function (x) { return slopeAt(x); }, hAt: function (x) { return hAt(x); } };
+})();
+</script>
+</body></html>

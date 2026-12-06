@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="es" data-kgh-game="orbita-kitt">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>ÓRBITA KITT · KITTGAMES</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}canvas{display:block}</style>
+<script>/*KGH_BRIDGE*/</script></head>
+<body>
+<script>
+// ÓRBITA KITT — saltas de planeta en planeta. Tu cara va en el casco del astronauta (avatar «mascota»: retrato).
+// Simulación a paso fijo (1/120 s) con la semilla del hub: misma semilla = mismos planetas, estrellas y asteroides.
+// Los efectos (estelas, chispas, fondo) usan Math.random y nunca tocan la partida.
+(function () {
+  var K = window.KGH, cv = K.canvas('#0B0820'), ctx = cv.ctx, W = cv.W, H = cv.H;
+  var STEP = 1 / 120, GAP = 24, R, st, P = K.particles();
+  // ---------- sonido propio (suave, sin ruido) ----------
+  var ac = null;
+  function tone(f0, f1, dur, type, vol, delay) {
+    if (K.opts.sound === false) return;
+    try {
+      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+      var t = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = ac.createGain();
+      o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.07, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.03);
+    } catch (e) {}
+  }
+  var SND = {
+    launch: function () { tone(260, 620, 0.16, 'triangle', 0.06); },
+    land: function (c) { var b = 440 * Math.pow(1.122, Math.min(8, c)); tone(b, b * 1.5, 0.12, 'sine', 0.08); tone(b * 1.5, b * 2, 0.14, 'sine', 0.05, 0.07); },
+    star: function () { tone(1180, 1760, 0.09, 'triangle', 0.05); },
+    hit: function () { tone(220, 50, 0.45, 'sawtooth', 0.07); },
+    warn: function () { tone(150, 120, 0.12, 'square', 0.03); },
+  };
+  // ---------- mundo ----------
+  function planet(i, prev) {
+    var dy = 150 + R() * 70 + Math.min(70, i * 2.2);
+    var r = Math.max(15, 22 + R() * 22 - Math.min(10, i * 0.25));
+    var x = 60 + R() * 240; if (prev && Math.abs(x - prev.bx) < 50) x = prev.bx + (x < prev.bx ? -1 : 1) * (50 + R() * 40);
+    x = Math.max(55, Math.min(305, x));
+    var p = { i: i, bx: x, x: x, y: prev ? prev.y - dy : 0, r: r, kind: Math.floor(R() * 4), amp: 0, per: 4, ph: 0, ast: [], spin: R() * 6 };
+    if (i >= 9 && R() < Math.min(0.5, 0.2 + i * 0.01)) { p.amp = Math.min(70, 30 + R() * 40); p.per = 3 + R() * 2.5; p.ph = R() * 6.28; var lim = Math.min(p.bx - 40, 320 - p.bx); p.amp = Math.max(0, Math.min(p.amp, lim)); }
+    if (i >= 6 && R() < Math.min(0.55, 0.15 + i * 0.015)) p.ast.push({ a0: R() * 6.28, w: (R() < 0.5 ? -1 : 1) * (1.1 + R() * 0.9) });
+    if (i >= 20 && R() < 0.3) p.ast.push({ a0: R() * 6.28, w: (R() < 0.5 ? -1 : 1) * (0.8 + R() * 0.8) });
+    if (prev) { // estrellas en el camino (a veces una curva para tentar)
+      var n = R() < 0.6 ? 3 : 0, off = (R() - 0.5) * 60;
+      for (var k = 1; k <= n; k++) { var q = k / (n + 1); st.stars.push({ x: prev.bx + (p.bx - prev.bx) * q + Math.sin(q * Math.PI) * off, y: prev.y + (p.y - prev.y) * q, got: false }); }
+    }
+    return p;
+  }
+  function orb(p) { return p.r + GAP; }
+  function astPos(p, a, t) { var ang = a.a0 + a.w * t; return { x: p.x + Math.cos(ang) * orb(p), y: p.y + Math.sin(ang) * orb(p) }; }
+  function reset() {
+    R = K.rng(K.seed);
+    st = { t: 0, acc: 0, alive: true, score: 0, planets: 0, starsN: 0, combo: 0, best: 0, ps: [], stars: [], shake: 0, flash: 0,
+      k: { mode: 'orb', p: 0, ang: Math.PI / 2, dir: 1, rad: 0, x: 0, y: 0, vx: 0, vy: 0, fly: 0, since: 0, left: -1 },
+      camY: -420, voidY: 330, trail: [], pops: [], ring: null, reached: 0, msg: 0, passMsg: 0 };
+    st.ps.push({ i: 0, bx: 180, x: 180, y: 0, r: 34, kind: 0, amp: 0, per: 4, ph: 0, ast: [], spin: 0 });
+    while (st.ps.length < 8) st.ps.push(planet(st.ps.length, st.ps[st.ps.length - 1]));
+    var p0 = st.ps[0]; st.k.rad = orb(p0); st.k.x = p0.x; st.k.y = p0.y + st.k.rad;
+  }
+  // ---------- control ----------
+  function tap() {
+    if (!st || !st.alive || st.k.mode !== 'orb') return; K.input();
+    var k = st.k, v = 430 + Math.min(160, st.t * 3);
+    k.mode = 'fly'; k.vx = -Math.sin(k.ang) * k.dir * v; k.vy = Math.cos(k.ang) * k.dir * v; k.left = k.p; k.fly = 0;
+    if (k.since > 1.3) st.combo = 0;
+    SND.launch(); burst(k.x, k.y, '#7DD3FC', 8, 90);
+  }
+  addEventListener('pointerdown', function (e) { e.preventDefault(); tap(); });
+  addEventListener('keydown', function (e) { if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'Enter') tap(); });
+  function burst(x, y, c, n, s) { P.burst(x, y - st.camY, c, n, s); }
+  // ---------- simulación (paso fijo) ----------
+  function sim(dt) {
+    st.t += dt; var t = st.t, k = st.k;
+    st.ps.forEach(function (p) { if (p.amp) p.x = p.bx + Math.sin(t * 6.283 / p.per + p.ph) * p.amp; });
+    var last = st.ps[st.ps.length - 1]; if (last.y > st.camY - 500) st.ps.push(planet(st.ps.length, last));
+    if (k.mode === 'orb') {
+      var p = st.ps[k.p], target = orb(p), lin = 150 + Math.min(130, t * 2.2);
+      k.rad += (target - k.rad) * Math.min(1, dt * 12); k.ang += k.dir * (lin / target) * dt; k.since += dt;
+      k.x = p.x + Math.cos(k.ang) * k.rad; k.y = p.y + Math.sin(k.ang) * k.rad;
+      if (k.since > 0.6) for (var j = 0; j < p.ast.length; j++) { var q = astPos(p, p.ast[j], t); if (Math.hypot(q.x - k.x, q.y - k.y) < 13) return die('¡ASTEROIDE!'); }
+    } else {
+      k.fly += dt; k.x += k.vx * dt; k.y += k.vy * dt;
+      for (var i = Math.max(0, k.left - 3); i < st.ps.length; i++) {
+        var pp = st.ps[i], d = Math.hypot(k.x - pp.x, k.y - pp.y);
+        for (var a = 0; a < pp.ast.length; a++) { var qa = astPos(pp, pp.ast[a], t); if (Math.hypot(qa.x - k.x, qa.y - k.y) < 13 && !(i === k.left && k.fly < 0.2)) return die('¡ASTEROIDE!'); }
+        if (i === k.left && k.fly < 0.12) continue;
+        if (d <= orb(pp) + 4) { capture(i, pp, d); break; }
+      }
+      if (k.mode === 'fly' && (k.x < -30 || k.x > W + 30 || k.y > st.camY + H + 40 || k.fly > 2.4)) return die('¡PERDIDO EN EL ESPACIO!');
+    }
+    // el vacío sube (y no se queda nunca demasiado lejos)
+    st.voidY -= (16 + t * 2) * dt; if (st.voidY > k.y + 640) st.voidY = k.y + 640;
+    if (k.y > st.voidY - 8) return die('¡TE TRAGÓ EL VACÍO!');
+    for (var s = 0; s < st.stars.length; s++) { var sr = st.stars[s]; if (!sr.got && Math.abs(sr.x - k.x) < 18 && Math.abs(sr.y - k.y) < 18) { sr.got = true; st.starsN++; SND.star(); burst(sr.x, sr.y, '#FDE68A', 10, 110); } }
+    st.score = st.reached * 100 + st.starsN * 25 + st.best;
+    K.track(t, k.x, k.y, st.reached);
+    if (Math.floor(t * 2) !== Math.floor((t - dt) * 2)) K.score(st.score, t);
+  }
+  function capture(i, p, d) {
+    var k = st.k, rx = k.x - p.x, ry = k.y - p.y, cross = rx * k.vy - ry * k.vx;
+    k.mode = 'orb'; k.p = i; k.ang = Math.atan2(ry, rx); k.dir = cross >= 0 ? 1 : -1; k.rad = d;
+    var quick = k.fly < 1.0 && k.since < 1.3;
+    if (i > st.reached) {
+      st.combo = quick ? Math.min(5, st.combo + 1) : 1; st.best += st.combo > 1 ? st.combo * 20 : 0;
+      st.reached = i; SND.land(st.combo); st.ring = { x: p.x, y: p.y, r: orb(p), t: 0 };
+      if (st.combo >= 3 && st.combo !== st.lastPop) { K.pop('art.ui_combo', W / 2, 200, 200); st.lastPop = st.combo; }
+      if (st.combo < 3) st.lastPop = 0;
+    } else { st.combo = 0; SND.land(0); }
+    k.since = 0; burst(k.x, k.y, '#A5F3FC', 10, 120);
+  }
+  function die(why) {
+    if (!st.alive) return; st.alive = false; st.why = why; st.shake = 0.5; st.flash = 0.25;
+    K.track(st.t, st.k.x, st.k.y, st.reached, true); SND.hit(); burst(st.k.x, st.k.y, '#F97316', 26, 220); burst(st.k.x, st.k.y, '#FDE68A', 14, 160);
+    setTimeout(function () { K.end(st.score, { planetas: st.reached, estrellas: st.starsN }); }, 1000);
+  }
+  // ---------- dibujo ----------
+  var bgStars = []; for (var i = 0; i < 90; i++) bgStars.push({ x: Math.random() * W, y: Math.random() * H, z: 0.15 + Math.random() * 0.5, s: Math.random() < 0.15 ? 2 : 1, tw: Math.random() * 6 });
+  // fondo sin costuras: la imagen y su reflejo vertical, uno encima del otro
+  var bgT = null;
+  function bgTile() {
+    if (bgT) return bgT; var im = K.img('art.orb_bg'); if (!im) return null;
+    var h = Math.round(W * im.height / im.width), c = document.createElement('canvas'); c.width = W; c.height = h * 2; var x = c.getContext('2d');
+    x.drawImage(im, 0, 0, W, h); x.save(); x.translate(0, h * 2); x.scale(1, -1); x.drawImage(im, 0, 0, W, h); x.restore();
+    return (bgT = c);
+  }
+  var PC = [['#A78BFA', '#5B21B6'], ['#FB923C', '#9A3412'], ['#67E8F9', '#0E7490'], ['#F9A8D4', '#9D174D']];
+  function drawPlanet(p, sy) {
+    var im = K.img('art.orb_p' + p.kind), d = p.r * 2;
+    if (im) { ctx.save(); ctx.translate(p.x, sy); ctx.rotate(p.spin + st.t * 0.15); ctx.drawImage(im, -p.r * 1.06, -p.r * 1.06, d * 1.06, d * 1.06); ctx.restore(); return; }
+    var c = PC[p.kind], gr = ctx.createRadialGradient(p.x - p.r * 0.35, sy - p.r * 0.4, p.r * 0.1, p.x, sy, p.r);
+    gr.addColorStop(0, '#fff'); gr.addColorStop(0.18, c[0]); gr.addColorStop(1, c[1]);
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(p.x, sy, p.r, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.arc(p.x + p.r * 0.3, sy + p.r * 0.2, p.r * 0.22, 0, 7); ctx.arc(p.x - p.r * 0.25, sy + p.r * 0.45, p.r * 0.12, 0, 7); ctx.fill();
+  }
+  function drawHelmet(x, y, size, alpha, imgKey, rot) {
+    ctx.save(); ctx.globalAlpha = alpha; ctx.translate(x, y); ctx.rotate(rot || 0);
+    var r = size / 2, face = K.img(imgKey);
+    ctx.fillStyle = '#E5E7EB'; ctx.beginPath(); ctx.arc(0, 0, r + 4, 0, 7); ctx.fill(); // casco
+    ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.clip();
+    if (face) ctx.drawImage(face, -r, -r, size, size); else { ctx.fillStyle = K.pal.skin; ctx.fillRect(-r, -r, size, size); ctx.fillStyle = '#131210'; ctx.fillRect(-r * 0.4, -r * 0.15, 3, 4); ctx.fillRect(r * 0.3, -r * 0.15, 3, 4); }
+    var gl = ctx.createLinearGradient(-r, -r, r, r); gl.addColorStop(0, 'rgba(255,255,255,.45)'); gl.addColorStop(0.35, 'rgba(255,255,255,0)'); ctx.fillStyle = gl; ctx.fillRect(-r, -r, size, size);
+    ctx.restore(); ctx.strokeStyle = '#131210'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, r + 4, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#F97316'; ctx.fillRect(-4, r + 2, 8, 5); ctx.restore();
+  }
+  var last = 0;
+  function frame(ts) {
+    var dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts;
+    if (st.alive) { st.acc += dt; while (st.acc >= STEP && st.alive) { sim(STEP); st.acc -= STEP; } }
+    draw(dt); requestAnimationFrame(frame);
+  }
+  function draw(dt) {
+    var k = st.k, target = (k.mode === 'orb' ? st.ps[k.p].y : k.y) - 420;
+    st.camY += (target - st.camY) * Math.min(1, dt * 3.2);
+    cv.begin();
+    var sx = st.shake > 0 ? (Math.random() - 0.5) * 14 * st.shake : 0, sy0 = st.shake > 0 ? (Math.random() - 0.5) * 14 * st.shake : 0; st.shake = Math.max(0, st.shake - dt);
+    ctx.save(); ctx.translate(sx, sy0);
+    var bg = bgTile();
+    if (bg) { var bh = bg.height, off = ((-st.camY * 0.08) % bh + bh) % bh; for (var by = off - bh; by < H; by += bh) ctx.drawImage(bg, 0, by); }
+    else { var g0 = ctx.createLinearGradient(0, 0, 0, H); g0.addColorStop(0, '#120B3A'); g0.addColorStop(1, '#2A0F4F'); ctx.fillStyle = g0; ctx.fillRect(0, 0, W, H); }
+    bgStars.forEach(function (s) { var y = ((s.y - st.camY * s.z) % H + H) % H; ctx.globalAlpha = 0.45 + 0.4 * Math.sin(st.t * 2 + s.tw); ctx.fillStyle = '#fff'; ctx.fillRect(s.x, y, s.s, s.s); }); ctx.globalAlpha = 1;
+    // órbitas y planetas
+    st.ps.forEach(function (p, i) {
+      var y = p.y - st.camY; if (y < -120 || y > H + 120) return;
+      ctx.save(); ctx.setLineDash([4, 7]); ctx.lineDashOffset = -st.t * 20; ctx.strokeStyle = i === k.p && k.mode === 'orb' ? 'rgba(165,243,252,.75)' : 'rgba(255,255,255,.22)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(p.x, y, orb(p), 0, 7); ctx.stroke(); ctx.restore();
+      drawPlanet(p, y);
+      p.ast.forEach(function (a) { var q = astPos(p, a, st.t), ai = K.img('art.orb_asteroide'); ctx.globalAlpha = (i === k.p && k.mode === 'orb' && k.since < 0.6) ? 0.45 + 0.4 * Math.sin(st.t * 30) : 1; if (ai) K.drawFit(ctx, ai, q.x - 15, q.y - st.camY - 15, 30, 30); else { ctx.fillStyle = '#78716C'; ctx.strokeStyle = '#131210'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q.x, q.y - st.camY, 10, 0, 7); ctx.fill(); ctx.stroke(); } ctx.globalAlpha = 1; });
+    });
+    if (st.ring) { st.ring.t += dt; var rr = st.ring; ctx.globalAlpha = Math.max(0, 1 - rr.t / 0.5); ctx.strokeStyle = '#A5F3FC'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(rr.x, rr.y - st.camY, rr.r + rr.t * 60, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; if (rr.t > 0.5) st.ring = null; }
+    // estrellas
+    var si = K.img('art.orb_estrella');
+    st.stars.forEach(function (s) { if (s.got) return; var y = s.y - st.camY; if (y < -20 || y > H + 20) return; var pul = 1 + Math.sin(st.t * 6 + s.x) * 0.12;
+      if (si) K.drawFit(ctx, si, s.x - 12 * pul, y - 12 * pul, 24 * pul, 24 * pul); else { ctx.fillStyle = '#FDE68A'; ctx.save(); ctx.translate(s.x, y); ctx.rotate(st.t); ctx.beginPath(); for (var q = 0; q < 10; q++) { var rq = q % 2 ? 4.5 : 11 * pul, aq = q * Math.PI / 5; ctx.lineTo(Math.cos(aq) * rq, Math.sin(aq) * rq); } ctx.closePath(); ctx.fill(); ctx.restore(); } });
+    // fantasma (misma semilla: mismos planetas)
+    var gh = K.ghostAt(st.t);
+    if (gh) {
+      var gy = gh.b - st.camY, nick = K.ghost.nick;
+      if (gh.done) { if (gy > -30 && gy < H + 30) { ctx.globalAlpha = 0.8; K.text(ctx, '✖', gh.a, gy, 28, '#0EA5B7'); ctx.globalAlpha = 1; K.ghostTag(ctx, gh.a, gy - 26, nick); } if (!st.passed && st.alive && st.reached > gh.c && gh.c > 0) { st.passed = 1; st.passMsg = 1.8; SND.land(6); } }
+      else if (gy < 24) K.ghostTag(ctx, Math.max(40, Math.min(W - 40, gh.a)), 142, '▲ ' + nick, 11);
+      else if (gy > H - 24) K.ghostTag(ctx, Math.max(40, Math.min(W - 40, gh.a)), H - 70, '▼ ' + nick, 11);
+      else { drawHelmet(gh.a, gy, 26, 0.45, K.img('ghost.portrait') ? 'ghost.portrait' : 'portrait'); K.ghostTag(ctx, gh.a, gy - 26, nick); }
+    }
+    // estela y Kitt
+    if (st.alive) { st.trail.push({ x: k.x, y: k.y }); if (st.trail.length > 18) st.trail.shift(); }
+    ctx.lineCap = 'round';
+    for (var tI = 1; tI < st.trail.length; tI++) { var a0 = st.trail[tI - 1], a1 = st.trail[tI], q2 = tI / st.trail.length; ctx.strokeStyle = 'rgba(125,211,252,' + (q2 * 0.55) + ')'; ctx.lineWidth = 2 + q2 * 9; ctx.beginPath(); ctx.moveTo(a0.x, a0.y - st.camY); ctx.lineTo(a1.x, a1.y - st.camY); ctx.stroke(); }
+    if (st.alive) { drawHelmet(k.x, k.y - st.camY, 28, 1, 'portrait', Math.sin(st.t * 3) * 0.15); }
+    P.step(ctx, dt);
+    // el vacío
+    var vy = st.voidY - st.camY;
+    if (vy < H + 40) {
+      var vg = ctx.createLinearGradient(0, vy - 70, 0, vy + 40); vg.addColorStop(0, 'rgba(236,72,153,0)'); vg.addColorStop(0.55, 'rgba(236,72,153,.55)'); vg.addColorStop(1, 'rgba(24,6,40,1)');
+      ctx.fillStyle = vg; ctx.fillRect(0, vy - 70, W, 110); ctx.fillStyle = '#180628'; ctx.fillRect(0, vy + 39, W, Math.max(0, H - vy));
+      ctx.strokeStyle = 'rgba(253,164,175,.85)'; ctx.lineWidth = 3; ctx.beginPath();
+      for (var xx = 0; xx <= W; xx += 12) { var yy = vy + Math.sin(xx * 0.05 + st.t * 4) * 5 + Math.sin(xx * 0.13 - st.t * 3) * 3; if (xx) ctx.lineTo(xx, yy); else ctx.moveTo(xx, yy); } ctx.stroke();
+      if (Math.random() < 0.5) P.burst(Math.random() * W, vy, '#F472B6', 1, 40);
+      if (st.alive && vy - (k.y - st.camY) < 120) { ctx.fillStyle = 'rgba(236,72,153,' + (0.12 + 0.1 * Math.sin(st.t * 10)) + ')'; ctx.fillRect(0, 0, W, H); if (Math.floor(st.t * 3) !== st.warnT) { st.warnT = Math.floor(st.t * 3); SND.warn(); } }
+    }
+    ctx.restore();
+    if (st.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + st.flash + ')'; ctx.fillRect(0, 0, W, H); st.flash = Math.max(0, st.flash - dt); }
+    K.drawPops(ctx, dt);
+    // HUD
+    K.text(ctx, String(st.score), W / 2, 56, 44, '#FFF6EC');
+    K.text(ctx, 'PLANETAS ' + st.reached + '   ★ ' + st.starsN, W / 2, 92, 14, '#C4B5FD');
+    if (st.combo > 1 && st.alive) K.text(ctx, 'COMBO ×' + st.combo, W / 2, 128, 18, '#FDE68A');
+    if (st.passMsg > 0) { st.passMsg -= dt; K.text(ctx, '¡HAS SUPERADO A ' + K.ghost.nick + '!', W / 2, 160, 18, '#0EA5B7'); }
+    if (!st.alive && st.why) K.text(ctx, st.why, W / 2, H / 2 - 40, 22, '#FDA4AF');
+    if (st.t < 3.5 && st.alive) K.text(ctx, 'TOCA PARA SALTAR AL SIGUIENTE PLANETA', W / 2, 604, 12, '#FFF6EC');
+    cv.end();
+  }
+  reset();
+  requestAnimationFrame(function (ts) { last = ts; draw(0); }); K.redraw = function () { draw(0); };
+  K.onStart(function () { reset(); requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); }); });
+  // para pruebas automáticas
+  window.__orb = { state: function () { return st; }, orb: orb, astPos: astPos };
+})();
+</script>
+</body></html>
