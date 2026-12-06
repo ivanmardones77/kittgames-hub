@@ -32,5 +32,6 @@ export interface Wallet {
   purchases: { at: number; what: string; gems: number }[];
   settings: { theme: 'mundi' | 'noche' | 'papel' | 'neon' | 'esmeralda' | 'oro' | 'azul'; sound: boolean; testAll?: boolean };
   created: number;
+  v?: number; // versión del monedero (2 = sin modo prueba)
 }
 export const FRASES = ['¡Hola!', '¡Buena partida!', '¿Una revancha?', '¡Vamos club!', 'Te reto', '¡Qué suerte!', 'Casi...', '¡Récord!', 'Gracias', '¡A por el torneo!'];

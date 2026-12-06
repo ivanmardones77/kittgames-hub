@@ -1,7 +1,7 @@
 import { useRef, useSyncExternalStore } from 'react';
 import { Backend, connectBackend } from './backend';
 import { PublicProfile, Wallet, Challenge, ChatMsg, ClubDef, DirectMsg } from './model';
-import { DNA, dnaItemIds } from './avatar/dna';
+import { DNA, dnaItemIds, DEFAULT_DNA } from './avatar/dna';
 import { BASE_ITEMS, ITEM } from './avatar/catalog';
 import { botProfiles, botAnswer, botChallengesFor, botChat, botScore, botPlaysTournament, BOT_CLUBS } from './bots';
 import { levelFromXp, playReward, leaguePoints, dailyMissions, STREAK, Reward, passReward, PASS_TIERS, PASS_XP, PASS_PRICE_GEMS, GEM_PACKS, COIN_PACKS } from './economy';
@@ -40,15 +40,23 @@ export function toast(text: string, kind: Toast['kind'] = 'ok') {
 export const popup = (p: Popup) => setState({ popups: [...state.popups, p] });
 export const closePopup = () => setState({ popups: state.popups.slice(1) });
 
+// v2 (dic-2026): se acaba el modo prueba para todos. Los monederos anteriores (con todo desbloqueado y saldo de
+// sobra) vuelven al inicio; se conservan nivel, récords, amigos y retos.
+const WALLET_V = 2;
+let walletReset = false;
 function newWallet(): Wallet {
   return {
     coins: 600, gems: 30, inv: [...BASE_ITEMS], unlocked: [], pass: { xp: 0, premium: false, claimed: [] },
     missions: { day: '', list: [] }, streak: { last: '', count: 0 }, tAttempts: {}, tClaimed: [], chalSeen: [], chalSettled: [],
-    history: [], purchases: [], settings: { theme: 'mundi', sound: true, testAll: true }, created: Date.now(),
+    history: [], purchases: [], settings: { theme: 'mundi', sound: true, testAll: false }, created: Date.now(), v: WALLET_V,
   };
 }
 function fixWallet(w: any): Wallet {
   const n = newWallet();
+  if (w && (Number(w.v) || 0) < WALLET_V) {
+    walletReset = true;
+    w = { ...w, coins: n.coins, gems: n.gems, inv: [...BASE_ITEMS], unlocked: [], pass: { ...n.pass }, purchases: [], tAttempts: {}, settings: { ...n.settings, ...(w.settings || {}), testAll: false }, v: WALLET_V };
+  }
   const o = { ...n, ...(w || {}) };
   o.inv = Array.from(new Set([...(Array.isArray(o.inv) ? o.inv : []), ...BASE_ITEMS])).filter((i: string) => ITEM[i]);
   o.settings = { ...n.settings, ...(o.settings || {}) };
@@ -57,13 +65,26 @@ function fixWallet(w: any): Wallet {
   for (const k of ['tClaimed', 'chalSeen', 'chalSettled', 'history', 'purchases', 'unlocked']) o[k] = Array.isArray(o[k]) ? o[k] : [];
   return o.settings.testAll ? testWallet(o) : o;
 }
-// Modo prueba del prototipo: todos los juegos, todo el Bazar y saldo de sobra para probarlo todo.
+// El avatar solo puede llevar piezas que tienes: las demás vuelven a las básicas.
+function ownedDNA(d: DNA, inv: string[]): DNA {
+  const o: any = { ...d, car: { ...d.car } }; const D: any = DEFAULT_DNA;
+  for (const k of ['hair', 'eyes', 'brows', 'mouth', 'extra', 'top', 'bottom', 'shoes', 'hat', 'glasses', 'acc', 'frame']) if (!inv.includes(o[k])) o[k] = D[k];
+  for (const k of ['body', 'decal', 'wheels']) if (!inv.includes(o.car[k])) o.car[k] = D.car[k];
+  return o;
+}
+// Modo prueba (solo para desarrollo; se ve en Ajustes al abrir la web con #dev): todo desbloqueado y saldo de sobra.
+export const devMode = () => { try { if (/[#&]dev\b/.test(location.hash)) localStorage.setItem('kgh.dev', '1'); return localStorage.getItem('kgh.dev') === '1'; } catch { return false; } };
 function testWallet(o: Wallet): Wallet {
   return { ...o, inv: Object.keys(ITEM), unlocked: Object.keys(GAME), coins: Math.max(o.coins, 99999), gems: Math.max(o.gems, 9999), pass: { ...o.pass, premium: true } };
 }
 export function setTestAll(on: boolean) {
   const w = { ...state.wallet!, settings: { ...state.wallet!.settings, testAll: on } };
-  commit(null, on ? testWallet(w) : w); toast(on ? 'Modo prueba: todo desbloqueado' : 'Modo prueba desactivado', 'reward');
+  if (on) { commit(null, testWallet(w)); toast('Modo prueba: todo desbloqueado', 'reward'); return; }
+  const n = newWallet();
+  const w2 = { ...w, coins: n.coins, gems: n.gems, inv: [...BASE_ITEMS], unlocked: [], pass: { ...n.pass } };
+  const me = state.me!;
+  commit({ ...me, dna: ownedDNA(me.dna, w2.inv), title: w2.inv.includes(me.title) ? me.title : 'ti_novato', showcase: [] }, w2);
+  toast('Modo prueba desactivado: empiezas de cero');
 }
 
 // ---------- arranque ----------
@@ -86,7 +107,15 @@ export async function boot() {
   const b = await connectBackend();
   const [pub, priv] = await Promise.all([b.loadPub().catch(() => null), b.loadPriv().catch(() => null)]);
   const wallet = fixWallet(priv);
-  setState({ backend: b, me: pub, wallet, ready: true });
+  let me0 = pub;
+  if (walletReset && pub) {
+    me0 = { ...pub, dna: ownedDNA(pub.dna, wallet.inv), title: wallet.inv.includes(pub.title) ? pub.title : 'ti_novato', showcase: [] };
+  }
+  setState({ backend: b, me: me0, wallet, ready: true });
+  if (walletReset && pub) {
+    persist(true, true);
+    popup({ kind: 'info', title: 'Empieza la temporada', body: 'Se acabó el modo de pruebas: todos empezamos de cero con 600 monedas y 30 gemas. Conservas tu nivel, tus récords, tus amigos y tus retos.' });
+  } else if (walletReset) persist(false, true);
   applyTheme(wallet.settings.theme);
   b.subscribePlayers((ps) => {
     // los perfiles buscados por código que aún no han llegado en la lista se conservan
