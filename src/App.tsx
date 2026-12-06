@@ -20,13 +20,14 @@ import { Sheet, Btn, Avatar } from './components/ui';
 import { AskPush } from './screens/Avisos';
 import { DuelLayer } from './screens/Duel';
 import { Plaza } from './screens/Plaza';
+import { Album } from './screens/Album';
 import { saveDNA, challengeViews } from './lib/store';
 import { PLAYABLES, GAME } from './lib/games';
 import { activeTournaments } from './lib/tournaments';
 import { newSeed } from './lib/rng';
 import { Cover } from './components/Cover';
 
-const TITLES: Partial<Record<Screen, string>> = { editor: 'Tu avatar', pase: 'Pase', misiones: 'Misiones', tienda: 'Tienda', ajustes: 'Ajustes', jugador: 'Jugador' };
+const TITLES: Partial<Record<Screen, string>> = { album: 'Álbum', editor: 'Tu avatar', pase: 'Pase', misiones: 'Misiones', tienda: 'Tienda', ajustes: 'Ajustes', jugador: 'Jugador' };
 
 export default function App() {
   const ready = useStore((s) => s.ready); const me = useStore((s) => s.me);
@@ -57,6 +58,7 @@ export default function App() {
       else if (k === 'retos') setStack([{ s: 'home' }, { s: 'social', p: { tab: 'retos' } }]);
       else if (k === 'club') setStack([{ s: 'home' }, { s: 'social', p: { tab: 'clubs' } }]);
       else if (k === 'plaza') setStack([{ s: 'home' }, { s: 'plaza' }]);
+      else if (k === 'album') setStack([{ s: 'home' }, { s: 'album' }]);
       else if (k === 'juego' && GAME[m![2]]) { setStack([{ s: 'home' }]); setGameSheet(m![2]); }
     };
     run(); window.addEventListener('hashchange', run);
@@ -82,6 +84,7 @@ export default function App() {
       {nav.s === 'amigos' && <Friends key={(nav.p?.code || '') + (nav.p?.chat || '') || 'f'} go={go} p={nav.p} />}
       {nav.s === 'jugador' && <Profile go={go} uid={nav.p?.uid} />}
       {nav.s === 'editor' && <div className="max-w-[560px] md:max-w-[860px] mx-auto px-3 pb-28 pt-2"><h1 className="font-display font-black uppercase text-[34px] leading-none mb-3">Tu avatar</h1><Editor initial={me.dna} onSave={(d) => { if (saveDNA(d)) back(); }} /></div>}
+      {nav.s === 'album' && <Album go={go} />}
       {nav.s === 'pase' && <Pase />}
       {nav.s === 'misiones' && <Misiones />}
       {nav.s === 'tienda' && <Tienda />}
