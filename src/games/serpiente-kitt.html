@@ -109,7 +109,7 @@
     cv.begin(); var sx = st.shake > 0 ? (Math.random() - 0.5) * 12 * st.shake : 0, sy = st.shake > 0 ? (Math.random() - 0.5) * 12 * st.shake : 0; st.shake = Math.max(0, st.shake - dt);
     ctx.save(); ctx.translate(sx, sy);
     ctx.fillStyle = '#0B2A3A'; ctx.fillRect(0, 0, W, H);
-    for (var y = 0; y < ROWS; y++) for (var x = 0; x < COLS; x++) { ctx.fillStyle = (x + y) % 2 ? '#14506B' : '#17607F'; ctx.fillRect(OX + x * C, OY + y * C, C, C); }
+    var _bg = K.img('art.sn_board'); if (_bg) { ctx.drawImage(_bg, OX, OY, COLS * C, ROWS * C); } else { for (var y = 0; y < ROWS; y++) for (var x = 0; x < COLS; x++) { ctx.fillStyle = (x + y) % 2 ? '#14506B' : '#17607F'; ctx.fillRect(OX + x * C, OY + y * C, C, C); } }
     if (st.fever > 0) { ctx.fillStyle = 'rgba(251,191,36,' + (0.1 + 0.05 * Math.sin(st.t * 12)) + ')'; ctx.fillRect(0, OY, W, ROWS * C); }
     ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 4; ctx.strokeRect(2, OY - 2, W - 4, ROWS * C + 4);
     // rocas
@@ -137,6 +137,7 @@
     if (st.passMsg > 0) { st.passMsg -= dt; K.text(ctx, '¡HAS SUPERADO A ' + K.ghost.nick + '!', W / 2, 120, 14, '#0EA5B7'); }
     if (!st.alive && st.why) K.text(ctx, st.why, W / 2, 300, 24, '#FDA4AF');
     if (st.t < 5 && st.alive) K.text(ctx, 'DESLIZA PARA GIRAR · O TOCA IZQ/DER', W / 2, 626, 12, '#FFF6EC');
+    if (!K.t0) { var _cov = K.img('art.sn_arena'); ctx.fillStyle = '#0B2A3A'; ctx.fillRect(0, 0, W, H); if (_cov) ctx.drawImage(_cov, 0, (H - W) / 2, W, W); K.text(ctx, 'SERPIENTE KITT', W / 2, H - 80, 24, '#FFF6EC'); }
     cv.end();
   }
   reset();
