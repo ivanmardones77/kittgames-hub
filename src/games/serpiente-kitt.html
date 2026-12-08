@@ -109,7 +109,7 @@
     cv.begin(); var sx = st.shake > 0 ? (Math.random() - 0.5) * 12 * st.shake : 0, sy = st.shake > 0 ? (Math.random() - 0.5) * 12 * st.shake : 0; st.shake = Math.max(0, st.shake - dt);
     ctx.save(); ctx.translate(sx, sy);
     ctx.fillStyle = '#0B2A3A'; ctx.fillRect(0, 0, W, H);
-    for (var y = 0; y < ROWS; y++) for (var x = 0; x < COLS; x++) { ctx.fillStyle = (x + y) % 2 ? '#9BCE72' : '#B3DE8A'; ctx.fillRect(OX + x * C, OY + y * C, C, C); }
+    var _gr = K.img('art.sn_ground'); if (_gr) { ctx.drawImage(_gr, OX, OY, COLS * C, ROWS * C); } else { ctx.fillStyle = '#9BCE72'; ctx.fillRect(OX, OY, COLS * C, ROWS * C); } for (var y = 0; y < ROWS; y++) for (var x = 0; x < COLS; x++) { if ((x + y) % 2) { ctx.fillStyle = 'rgba(20,50,15,.12)'; ctx.fillRect(OX + x * C, OY + y * C, C, C); } }
     if (st.fever > 0) { ctx.fillStyle = 'rgba(251,191,36,' + (0.1 + 0.05 * Math.sin(st.t * 12)) + ')'; ctx.fillRect(0, OY, W, ROWS * C); }
     ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 4; ctx.strokeRect(2, OY - 2, W - 4, ROWS * C + 4);
     // rocas
