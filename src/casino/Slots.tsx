@@ -10,7 +10,8 @@ import { g } from '../lib/gart';
 // 5 rodillos, 10 líneas. El comodín es la cara del jugador. RTP simulado ≈ 92 %.
 type Sym = 'cereza' | 'limon' | 'campana' | 'bar' | 'siete' | 'diamante' | 'kitt' | 'wild';
 const WEIGHT: Record<Sym, number> = { cereza: 9, limon: 8, campana: 6, bar: 5, siete: 3, diamante: 3, kitt: 4, wild: 2 };
-const PAY: Record<Sym, [number, number, number]> = { cereza: [5, 14, 40], limon: [5, 16, 54], campana: [11, 27, 108], bar: [14, 40, 160], kitt: [22, 68, 270], diamante: [27, 108, 400], siete: [40, 160, 675], wild: [54, 270, 2000] };
+const PAY: Record<Sym, [number, number, number]> = { cereza: [8, 20, 56], limon: [8, 22, 72], campana: [15, 38, 150], bar: [20, 56, 220], kitt: [30, 92, 360], diamante: [38, 150, 560], siete: [56, 220, 900], wild: [75, 360, 2600] };
+const PAY2: Partial<Record<Sym, number>> = { cereza: 3, limon: 2 };
 const STRIP: Sym[] = Object.entries(WEIGHT).flatMap(([k, v]) => Array(v).fill(k));
 const LINES = [[1, 1, 1, 1, 1], [0, 0, 0, 0, 0], [2, 2, 2, 2, 2], [0, 1, 2, 1, 0], [2, 1, 0, 1, 2], [0, 0, 1, 2, 2], [2, 2, 1, 0, 0], [1, 0, 0, 0, 1], [1, 2, 2, 2, 1], [0, 1, 1, 1, 0]];
 const LINE_C = ['#E5391B', '#2B45D8', '#1F6B45', '#E8B71A', '#C9A7E8', '#0EA5B7', '#F97316', '#F2A0A0', '#A3E635', '#FFF6EC'];
@@ -35,6 +36,7 @@ function evalGrid(g: Sym[][], lineBet: number) {
     let cw = 0; for (const x of sy) { if (x === 'wild') cw++; else break; }
     let p = 0, n = 0, s: Sym = base;
     if (c >= 3) { p = PAY[base][c - 3] * lineBet; n = c; }
+    else if (c === 2 && PAY2[base]) { p = PAY2[base]! * lineBet; n = 2; }
     if (cw >= 3 && PAY.wild[cw - 3] * lineBet > p) { p = PAY.wild[cw - 3] * lineBet; n = cw; s = 'wild'; }
     if (cw === 5) jackpot = true;
     if (p > 0) { total += p; wins.push({ line: li, n, s, pay: p }); }
@@ -87,10 +89,10 @@ export function Slots({ back }: { back: () => void }) {
         {/* rodillos: detrás del mueble, asomando por la pantalla */}
         <div className="absolute overflow-hidden bg-[radial-gradient(circle_at_50%_40%,#3b1d6e,#140b2b)]" style={{ left: SCR.l, top: SCR.t, width: SCR.w, height: SCR.h }}>
           <div className="absolute inset-[12px] grid grid-cols-5 gap-[6px]">
-            {grid.map((col, r) => <div key={r} className="grid grid-rows-3 gap-[6px]">{col.map((sy, row) => {
+            {grid.map((col, r) => <motion.div key={r} className="grid grid-rows-3 gap-[6px]" animate={spinning[r] ? { y: [0, 7, 0] } : { y: [-36, 11, 0] }} transition={spinning[r] ? { duration: 0.12, repeat: Infinity, ease: 'linear' } : { duration: 0.44, ease: [0.18, 1.5, 0.4, 1] }}>{col.map((sy, row) => {
               const hit = res?.wins.some((wn) => LINES[wn.line][r] === row && r < wn.n);
               return <div key={row} className={cx('relative bg-[radial-gradient(circle_at_50%_35%,#ffffff,#EDE3F7_70%,#CDB8E8)] overflow-hidden rounded-[10px] border-2 border-[#2a1650]', spinning[r] && 'blur-[2px]', hit && 'outline outline-[4px] outline-[#F5C542] z-10')}><SymIcon s={sy} dna={me.dna} /></div>;
-            })}</div>)}
+            })}</motion.div>)}
             {res && <svg className="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 500 300" preserveAspectRatio="none">{res.wins.map((wn) => <polyline key={wn.line} points={LINES[wn.line].map((row, r) => `${50 + r * 100},${50 + row * 100}`).join(' ')} fill="none" stroke={LINE_C[wn.line]} strokeWidth="7" strokeLinejoin="round" opacity=".9" />)}</svg>}
           </div>
           {win && <motion.div className="absolute inset-0 pointer-events-none bg-white mix-blend-overlay" initial={{ opacity: 0.6 }} animate={{ opacity: [0.6, 0, 0.35, 0] }} transition={{ duration: 0.9 }} />}
