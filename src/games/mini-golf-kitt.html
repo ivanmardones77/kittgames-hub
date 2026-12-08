@@ -162,6 +162,7 @@
     if (st.passMsg > 0) { st.passMsg -= dt; K.text(ctx, '¡HAS SUPERADO A ' + K.ghost.nick + '!', W / 2, 90, 14, '#0EA5B7'); }
     if (st.msgT > 0) { st.msgT -= dt; K.text(ctx, st.msg, W / 2, 330, 26, '#FFF6EC'); }
     if (st.t < 5 && st.alive && st.strokes === 0 && !st.drag) K.text(ctx, 'ARRASTRA HACIA ATRÁS Y SUELTA', W / 2, 600, 13, '#FFF6EC');
+    if (!K.t0) { var _cov = K.img('art.gl_flag'); ctx.fillStyle = '#0F3D2A'; ctx.fillRect(0, 0, W, H); if (_cov) ctx.drawImage(_cov, 0, (H - W) / 2, W, W); K.text(ctx, 'MINI GOLF KITT', W / 2, H - 80, 24, '#FFF6EC'); }
     cv.end();
   }
   reset();
