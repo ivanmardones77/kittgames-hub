@@ -13,6 +13,7 @@ import miniGolf from '../games/mini-golf-kitt.html?raw';
 import serpiente from '../games/serpiente-kitt.html?raw';
 import kittGancho from '../games/kitt-gancho.html?raw';
 import kittSurf from '../games/kitt-surf.html?raw';
+import dardos from '../games/dardos-kitt.html?raw';
 import archivoUrl from '../assets/fonts/archivo-wdth.woff2';
 import BG_RUN from '../assets/art/bg_run.webp';
 import BG_PIXEL from '../assets/art/bg_pixel.webp';
@@ -35,7 +36,7 @@ import { duelState, useDuel, onRivalFrames, duelScore, duelEnd, duelPlaying, due
 import { BetChips } from './Bets';
 import { GhostData, GhostSpec, cleanGhost, fetchGhost, ghostScoreAt, saveLocalGhost, uploadGhost } from '../lib/ghosts';
 
-export const GAME_SRC: Record<string, string> = { 'kitt-run': kittRun, 'turbo-kitt': turboKitt, 'pixel-salto': pixelSalto, 'torre-kitt': torreKitt, 'bloques-kitt': bloquesKitt, 'orbita-kitt': orbitaKitt, 'kitt-surf': kittSurf, 'kitt-beat': kittBeat, 'mini-golf-kitt': miniGolf, 'serpiente-kitt': serpiente, 'kitt-gancho': kittGancho };
+export const GAME_SRC: Record<string, string> = { 'kitt-run': kittRun, 'turbo-kitt': turboKitt, 'pixel-salto': pixelSalto, 'torre-kitt': torreKitt, 'bloques-kitt': bloquesKitt, 'orbita-kitt': orbitaKitt, 'kitt-surf': kittSurf, 'kitt-beat': kittBeat, 'mini-golf-kitt': miniGolf, 'serpiente-kitt': serpiente, 'kitt-gancho': kittGancho, 'dardos-kitt': dardos };
 async function gameArt(game: string): Promise<Record<string, unknown>> {
   switch (game) {
     case 'kitt-run': return { bg: BG_RUN, crate: CRATE, drone: DRONE, coin: COIN_I, ...pick(['run_', 'fx_polvo']) };
@@ -49,6 +50,7 @@ async function gameArt(game: string): Promise<Record<string, unknown>> {
     case 'mini-golf-kitt': return pick(['gl_']);
     case 'serpiente-kitt': return pick(['sn_']);
     case 'kitt-gancho': return pick(['gh_']);
+    case 'dardos-kitt': return pick(['dt_']);
   }
   return {};
 }

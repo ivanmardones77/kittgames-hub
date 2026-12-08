@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es" data-kgh-game="dardos-kitt">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>DARDOS KITT · KITTGAMES</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}canvas{display:block}</style>
+<script>/*KGH_BRIDGE*/</script></head>
+<body>
+<script>
+// DARDOS KITT — apunta arrastrando (la mira va sobre tu dedo) y suelta para lanzar.
+// La mira oscila un poco: suelta en el momento justo. 9 dardos, suma de puntos. Diana=50, bull=25, anillo triple ×3, doble ×2.
+(function () {
+  var K = window.KGH, cv = K.canvas('#2a1a10'), ctx = cv.ctx, W = cv.W, H = cv.H;
+  var CX = W / 2, CY = 232, ROUT = 150, LAUNCH_Y = H - 36, DARTS = 9;
+  var NUMS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+  var st, last = 0;
+
+  function reset() {
+    st = { t: 0, acc: 0, thrown: 0, score: 0, darts: [], flying: null, last: null, msg: null, msgT: 0, done: false, combo: 0, best: 0, shake: 0 };
+    ax = CX; ay = CY;
+  }
+
+  function scoreAt(x, y) {
+    var dx = x - CX, dy = y - CY, r = Math.hypot(dx, dy), f = r / ROUT;
+    if (f > 1) return { pts: 0, base: 0, mult: 0, label: 'FUERA' };
+    if (f < 0.05) return { pts: 50, base: 50, mult: 1, label: '¡DIANA! 50' };
+    if (f < 0.11) return { pts: 25, base: 25, mult: 1, label: 'BULL 25' };
+    var ang = Math.atan2(dy, dx);
+    var a = (ang + Math.PI / 2 + Math.PI * 2) % (Math.PI * 2);
+    var idx = Math.floor(a / (Math.PI * 2 / 20) + 0.5) % 20;
+    var base = NUMS[idx], mult = 1, pre = '';
+    if (f > 0.88) { mult = 2; pre = 'DOBLE '; }
+    else if (f > 0.49 && f < 0.57) { mult = 3; pre = 'TRIPLE '; }
+    return { pts: base * mult, base: base, mult: mult, label: pre + base + (mult > 1 ? ' ×' + mult : '') };
+  }
+
+  // ---------- control: apuntar + soltar ----------
+  var aiming = false, ax = CX, ay = CY;
+  function canThrow() { return st && !st.done && !st.flying && K.t0; }
+  function aimAt(cx, cy) { var p = cv.toLocal(cx, cy); ax = Math.max(14, Math.min(W - 14, p.x)); ay = Math.max(60, Math.min(LAUNCH_Y - 20, p.y - 72)); }
+  addEventListener('pointerdown', function (e) { if (!canThrow()) return; e.preventDefault(); aiming = true; aimAt(e.clientX, e.clientY); });
+  addEventListener('pointermove', function (e) { if (!aiming) return; aimAt(e.clientX, e.clientY); });
+  addEventListener('pointerup', function () { if (!aiming || !canThrow()) { aiming = false; return; } aiming = false; launch(); });
+  addEventListener('pointercancel', function () { aiming = false; });
+  function sway() { return Math.sin(st.t * 5) * 7; }
+  function launch() {
+    K.input();
+    var tx = ax + sway() + (Math.random() - 0.5) * 9, ty = ay + (Math.random() - 0.5) * 9;
+    st.flying = { x0: CX, y0: LAUNCH_Y, tx: tx, ty: ty, t: 0 };
+    K.sfx('drop');
+  }
+
+  // ---------- simulación ----------
+  function sim(dt) {
+    st.t += dt; if (st.msgT > 0) st.msgT -= dt; if (st.shake > 0) st.shake = Math.max(0, st.shake - dt);
+    if (st.flying) {
+      var f = st.flying; f.t += dt * 2.6;
+      if (f.t >= 1) {
+        var sc = scoreAt(f.tx, f.ty);
+        st.darts.push({ x: f.tx, y: f.ty }); st.thrown++;
+        if (sc.pts > 0) { st.combo++; } else { st.combo = 0; }
+        var bonus = st.combo >= 3 ? 5 * st.combo : 0;
+        st.score += sc.pts + bonus; if (sc.pts > st.best) st.best = sc.pts;
+        st.last = sc; st.msg = sc.label + (bonus ? '  +' + bonus + ' RACHA' : ''); st.msgT = 1.3;
+        st.flying = null; st.shake = sc.pts >= 40 ? 0.3 : 0.12;
+        K.score(st.score); K.track(st.t, f.tx, f.ty, st.thrown, true);
+        if (sc.pts >= 40) K.sfx('perfect'); else if (sc.pts > 0) K.sfx('coin'); else K.sfx('hit');
+        if (st.thrown >= DARTS) { st.done = true; setTimeout(function () { K.end(st.score, { dardos: st.thrown, mejor: st.best }); }, 1000); }
+      }
+    }
+  }
+
+  // ---------- dibujo ----------
+  function drawDart(x, y, img, sc) {
+    sc = sc || 1; var s = 30 * sc;
+    if (img) { ctx.drawImage(img, x - s / 2, y - s, s, s); }
+    else { ctx.save(); ctx.translate(x, y); ctx.fillStyle = '#E5391B'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-5, -14); ctx.lineTo(5, -14); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#BBB'; ctx.fillRect(-1.5, -26, 3, 14); ctx.restore(); }
+  }
+  function drawReticle(x, y) {
+    ctx.save(); ctx.strokeStyle = 'rgba(255,246,236,.92)'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(x, y, 16, 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x - 24, y); ctx.lineTo(x - 7, y); ctx.moveTo(x + 7, y); ctx.lineTo(x + 24, y);
+    ctx.moveTo(x, y - 24); ctx.lineTo(x, y - 7); ctx.moveTo(x, y + 7); ctx.lineTo(x, y + 24); ctx.stroke();
+    ctx.fillStyle = '#E5391B'; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); ctx.restore();
+  }
+  function drawBoardFallback() {
+    ctx.fillStyle = '#1a1a2e'; ctx.beginPath(); ctx.arc(CX, CY, ROUT, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#E5391B'; ctx.lineWidth = 2;
+    [0.11, 0.57, 0.88, 1].forEach(function (fr) { ctx.beginPath(); ctx.arc(CX, CY, ROUT * fr, 0, 7); ctx.stroke(); });
+    ctx.fillStyle = '#E5391B'; ctx.beginPath(); ctx.arc(CX, CY, ROUT * 0.05, 0, 7); ctx.fill();
+  }
+
+  function draw(dt) {
+    cv.begin();
+    var sx = st.shake > 0 ? (Math.random() - 0.5) * 8 * st.shake : 0, sy = st.shake > 0 ? (Math.random() - 0.5) * 8 * st.shake : 0;
+    ctx.save(); ctx.translate(sx, sy);
+    var pub = K.img('art.dt_pub'); if (pub) ctx.drawImage(pub, 0, 0, W, H); else { ctx.fillStyle = '#2a1a10'; ctx.fillRect(0, 0, W, H); }
+    var bd = K.img('art.dt_board');
+    if (bd) ctx.drawImage(bd, CX - ROUT - 10, CY - ROUT - 10, (ROUT + 10) * 2, (ROUT + 10) * 2); else drawBoardFallback();
+    var dimg = K.img('art.dt_dart');
+    st.darts.forEach(function (d) { drawDart(d.x, d.y, dimg, 0.85); });
+    if (st.flying) { var f = st.flying, k = Math.min(1, f.t); var x = f.x0 + (f.tx - f.x0) * k, y = f.y0 + (f.ty - f.y0) * k - Math.sin(k * Math.PI) * 70; drawDart(x, y, dimg, 1.6 - k * 0.75); }
+    if (aiming && canThrow()) { drawReticle(ax + sway(), ay); }
+    // HUD
+    ctx.fillStyle = 'rgba(12,8,4,.45)'; ctx.fillRect(0, 0, W, 86);
+    K.text(ctx, String(st.score), W / 2, 40, 42, '#FFF6EC');
+    K.text(ctx, 'DARDOS ' + (DARTS - st.thrown), 64, 70, 14, '#FDE68A');
+    if (st.last) K.text(ctx, 'ÚLTIMO ' + st.last.pts, W - 64, 70, 13, '#BBF7D0');
+    if (st.combo >= 3) K.text(ctx, 'RACHA ×' + st.combo, W / 2, 70, 13, '#F5C542');
+    if (st.msgT > 0) K.text(ctx, st.msg, W / 2, CY + ROUT + 54, 24, '#FDE68A');
+    if (st.t < 4.5 && st.thrown === 0 && !aiming) K.text(ctx, 'ARRASTRA PARA APUNTAR · SUELTA PARA LANZAR', W / 2, H - 28, 12, '#FFF6EC');
+    if (st.done) { ctx.fillStyle = 'rgba(12,8,4,.6)'; ctx.fillRect(0, CY - 40, W, 96); K.text(ctx, '¡FIN! ' + st.score + ' PTS', W / 2, CY + 8, 30, '#F5C542'); }
+    // portada
+    if (!K.t0) { ctx.fillStyle = '#2a1a10'; ctx.fillRect(0, 0, W, H); if (pub) ctx.drawImage(pub, 0, 0, W, H); if (bd) ctx.drawImage(bd, CX - ROUT, CY - ROUT, ROUT * 2, ROUT * 2); K.text(ctx, 'DARDOS KITT', W / 2, H - 74, 26, '#FFF6EC'); K.text(ctx, 'Pub · 9 dardos', W / 2, H - 46, 13, '#FDE68A'); }
+    ctx.restore();
+    cv.end();
+  }
+
+  function frame(ts) {
+    var dt = Math.min(0.05, (ts - last) / 1000); last = ts;
+    if (st && !st.done) { st.acc += dt; while (st.acc >= 1 / 120) { sim(1 / 120); st.acc -= 1 / 120; } }
+    draw(dt);
+    if (!st || !st.done) requestAnimationFrame(frame); else draw(0);
+  }
+  reset();
+  requestAnimationFrame(function (ts) { last = ts; draw(0); }); K.redraw = function () { draw(0); };
+  K.onStart(function () { reset(); requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); }); });
+})();
+</script>
+</body>
+</html>
