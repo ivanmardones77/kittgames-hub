@@ -16,6 +16,7 @@ import C12 from '../assets/art/c_kitt-beat.webp';
 import C13 from '../assets/art/c_mini-golf-kitt.webp';
 import C14 from '../assets/art/c_serpiente-kitt.webp';
 import C15 from '../assets/art/c_kitt-gancho.webp';
+import C16 from '../assets/art/c_dardos-kitt.webp';
 
 const MCI = import.meta.glob('../assets/mc/*.webp', { eager: true, import: 'default' }) as Record<string, string>;
 const MC_COVER: Record<string, string> = {};
@@ -24,7 +25,7 @@ const FGI = import.meta.glob('../assets/forge/*.{webp,png,jpg}', { eager: true, 
 const FG_COVER: Record<string, string> = {};
 for (const k in FGI) FG_COVER[k.split('/').pop()!.replace(/\.(webp|png|jpg)$/, '')] = FGI[k];
 export const COVER_IMG: Record<string, string> = { ...MC_COVER, ...FG_COVER, 'kitt-run': C1, 'turbo-kitt': C2, 'torre-kitt': C3, 'pixel-salto': C4, 'bloques-kitt': C5, bingo: C6, slots: C7, parchis: C8, poker: C9 };
-Object.assign(COVER_IMG, { 'orbita-kitt': C10, 'kitt-surf': C11, 'kitt-beat': C12, 'mini-golf-kitt': C13, 'serpiente-kitt': C14, 'kitt-gancho': C15 });
+Object.assign(COVER_IMG, { 'orbita-kitt': C10, 'kitt-surf': C11, 'kitt-beat': C12, 'mini-golf-kitt': C13, 'serpiente-kitt': C14, 'kitt-gancho': C15, 'dardos-kitt': C16 });
 
 // Portada de Magnific + tu avatar (o tu coche) encima: cada cartucho es personal.
 export function Cover({ id, dna, level = 1, className = '', px = 120 }: { id: string; dna: DNA; level?: number; className?: string; px?: number }) {
