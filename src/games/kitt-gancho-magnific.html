@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>GANCHO KITT · KITTGAMES</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; background: #1a0f2e; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #fff; font-family: Arial; text-align: center; z-index: 999; }
+    .loading-bar { width: 200px; height: 20px; border: 2px solid #666; margin: 20px auto; border-radius: 10px; overflow: hidden; }
+    .loading-bar-fill { height: 100%; background: linear-gradient(90deg, #ff00ff, #00ffff); width: 0%; transition: width 0.1s; }
+  </style>
+</head>
+<body>
+  <div id="loading">
+    <div>Cargando assets...</div>
+    <div class="loading-bar"><div class="loading-bar-fill"></div></div>
+    <div id="loadStatus">0/4</div>
+  </div>
+  <canvas id="game"></canvas>
+  <script>
+    const cv = document.getElementById('game');
+    const ctx = cv.getContext('2d');
+    
+    function resizeCanvas() {
+      cv.width = window.innerWidth;
+      cv.height = window.innerHeight;
+    }
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+    
+    // Assets
+    const ASSETS = {
+      gh_bg: './assets/art/g/gh_bg.webp',
+      gh_vines: './assets/art/g/gh_vines.webp',
+      gh_mine: './assets/art/g/gh_mine.webp',
+      gh_coin: './assets/art/g/gh_coin.webp'
+    };
+    
+    const images = {};
+    let assetsLoaded = 0;
+    let totalAssets = Object.keys(ASSETS).length;
+    let gameReady = false;
+    
+    async function loadAssets() {
+      const promises = Object.entries(ASSETS).map(([name, src]) => {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            images[name] = img;
+            assetsLoaded++;
+            updateLoadingBar();
+            resolve();
+          };
+          img.onerror = () => {
+            console.warn(`Failed: ${src}`);
+            assetsLoaded++;
+            updateLoadingBar();
+            resolve();
+          };
+          img.src = src;
+        });
+      });
+      await Promise.all(promises);
+      gameReady = true;
+      document.getElementById('loading').style.display = 'none';
+    }
+    
+    function updateLoadingBar() {
+      const pct = (assetsLoaded / totalAssets) * 100;
+      document.querySelector('.loading-bar-fill').style.width = pct + '%';
+      document.getElementById('loadStatus').textContent = `${assetsLoaded}/${totalAssets}`;
+    }
+    
+    // Game
+    const W = 360, H = 640;
+    let player = {x: 180, y: 550, angle: 0};
+    let hook = {x: 180, y: 400, len: 150, speed: 0};
+    let coins = [{x: 100, y: 150}, {x: 180, y: 100}, {x: 260, y: 150}];
+    let score = 0;
+    let moving = false;
+    
+    cv.addEventListener('mousemove', (e) => {
+      const rect = cv.getBoundingClientRect();
+      player.angle = Math.atan2(e.clientY - rect.top - player.y, e.clientX - rect.left - player.x);
+    });
+    
+    cv.addEventListener('click', () => {
+      if (!moving) {
+        moving = true;
+        hook.speed = -400;
+      }
+    });
+    
+    function update() {
+      if (!moving) return;
+      
+      hook.speed += 300 * (1/60);
+      hook.len -= hook.speed * (1/60);
+      
+      if (hook.len < 50) hook.len = 50;
+      if (hook.len > 350) {
+        hook.len = 350;
+        hook.speed = 0;
+        moving = false;
+      }
+      
+      hook.x = player.x + Math.cos(player.angle) * hook.len;
+      hook.y = player.y + Math.sin(player.angle) * hook.len;
+      
+      coins = coins.filter(coin => {
+        if (Math.hypot(hook.x - coin.x, hook.y - coin.y) > 20) return true;
+        score += 10;
+        return false;
+      });
+    }
+    
+    function draw() {
+      ctx.fillStyle = '#1a0f2e';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      
+      if (images.gh_bg) {
+        ctx.drawImage(images.gh_bg, 0, 0, cv.width, cv.height);
+      }
+      
+      // Vines decoration
+      if (images.gh_vines) {
+        ctx.globalAlpha = 0.4;
+        ctx.drawImage(images.gh_vines, 0, 0, 100, cv.height);
+        ctx.drawImage(images.gh_vines, cv.width - 100, 0, 100, cv.height);
+        ctx.globalAlpha = 1;
+      }
+      
+      // Rope line
+      ctx.strokeStyle = 'rgba(255, 200, 100, 0.8)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(player.x, player.y);
+      ctx.lineTo(hook.x, hook.y);
+      ctx.stroke();
+      
+      // Hook
+      ctx.fillStyle = '#ffaa00';
+      ctx.beginPath();
+      ctx.arc(hook.x, hook.y, 10, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // Coins
+      coins.forEach(coin => {
+        if (images.gh_coin) {
+          ctx.drawImage(images.gh_coin, coin.x - 15, coin.y - 15, 30, 30);
+        } else {
+          ctx.fillStyle = '#ffff00';
+          ctx.beginPath();
+          ctx.arc(coin.x, coin.y, 10, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      });
+      
+      // Player
+      ctx.fillStyle = '#ff6699';
+      ctx.beginPath();
+      ctx.arc(player.x, player.y, 15, 0, Math.PI * 2);
+      ctx.fill();
+      
+      // HUD
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+      ctx.fillRect(0, 0, cv.width, 50);
+      ctx.fillStyle = '#ff00ff';
+      ctx.font = 'bold 20px Arial';
+      ctx.fillText('GANCHO KITT', 20, 30);
+      ctx.fillStyle = '#ffff00';
+      ctx.font = '14px Arial';
+      ctx.fillText(`Score: ${score}`, cv.width - 150, 30);
+    }
+    
+    function gameLoop() {
+      if (gameReady) {
+        update();
+        draw();
+      }
+      requestAnimationFrame(gameLoop);
+    }
+    
+    loadAssets();
+    gameLoop();
+  </script>
+</body>
+</html>

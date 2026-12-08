@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>MINI GOLF KITT · KITTGAMES</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; background: #0d4620; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #fff; font-family: Arial; text-align: center; z-index: 999; }
+    .loading-bar { width: 200px; height: 20px; border: 2px solid #666; margin: 20px auto; border-radius: 10px; overflow: hidden; }
+    .loading-bar-fill { height: 100%; background: linear-gradient(90deg, #00ff88, #00ccff); width: 0%; transition: width 0.1s; }
+  </style>
+</head>
+<body>
+  <div id="loading">
+    <div>Cargando assets...</div>
+    <div class="loading-bar"><div class="loading-bar-fill"></div></div>
+    <div id="loadStatus">0/5</div>
+  </div>
+  <canvas id="game"></canvas>
+  <script>
+    const cv = document.getElementById('game');
+    const ctx = cv.getContext('2d');
+    
+    function resizeCanvas() {
+      cv.width = window.innerWidth;
+      cv.height = window.innerHeight;
+    }
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+    
+    // Assets
+    const ASSETS = {
+      gl_bg: './assets/art/g/gl_bg.webp',
+      gl_grass: './assets/art/g/gl_grass.webp',
+      gl_flag: './assets/art/g/gl_flag.webp',
+      gl_castle: './assets/art/g/gl_castle.webp',
+      gl_sand: './assets/art/g/gl_sand.webp'
+    };
+    
+    const images = {};
+    let assetsLoaded = 0;
+    let totalAssets = Object.keys(ASSETS).length;
+    let gameReady = false;
+    
+    async function loadAssets() {
+      const promises = Object.entries(ASSETS).map(([name, src]) => {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            images[name] = img;
+            assetsLoaded++;
+            updateLoadingBar();
+            resolve();
+          };
+          img.onerror = () => {
+            console.warn(`Failed: ${src}`);
+            assetsLoaded++;
+            updateLoadingBar();
+            resolve();
+          };
+          img.src = src;
+        });
+      });
+      await Promise.all(promises);
+      gameReady = true;
+      document.getElementById('loading').style.display = 'none';
+    }
+    
+    function updateLoadingBar() {
+      const pct = (assetsLoaded / totalAssets) * 100;
+      document.querySelector('.loading-bar-fill').style.width = pct + '%';
+      document.getElementById('loadStatus').textContent = `${assetsLoaded}/${totalAssets}`;
+    }
+    
+    // Game
+    const W = 360, H = 640;
+    const BR = 8, HR = 14;
+    let ball = {x: 100, y: 500, vx: 0, vy: 0};
+    let hole = {x: 300, y: 100};
+    let drag = null;
+    let score = 0;
+    let strokes = 0;
+    let gameOver = false;
+    let holeComplete = false;
+    let moving = false;
+    
+    function resetBall() {
+      ball = {x: 100, y: 500, vx: 0, vy: 0};
+      strokes = 0;
+      moving = false;
+      holeComplete = false;
+    }
+    
+    cv.addEventListener('mousedown', (e) => {
+      if (moving || gameOver) return;
+      const rect = cv.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      if (Math.hypot(x - ball.x, y - ball.y) < 30) {
+        drag = {x0: x, y0: y, x, y};
+      }
+    });
+    
+    cv.addEventListener('mousemove', (e) => {
+      if (!drag) return;
+      const rect = cv.getBoundingClientRect();
+      drag.x = e.clientX - rect.left;
+      drag.y = e.clientY - rect.top;
+    });
+    
+    cv.addEventListener('mouseup', () => {
+      if (!drag || moving) {
+        drag = null;
+        return;
+      }
+      const dx = drag.x0 - drag.x;
+      const dy = drag.y0 - drag.y;
+      const len = Math.hypot(dx, dy);
+      if (len > 10) {
+        strokes++;
+        const v = 200 + (len / 2);
+        ball.vx = (dx / len) * v;
+        ball.vy = (dy / len) * v;
+        moving = true;
+      }
+      drag = null;
+    });
+    
+    function update() {
+      if (!moving) return;
+      
+      ball.vy += 400 * (1/60);
+      ball.x += ball.vx * (1/60);
+      ball.y += ball.vy * (1/60);
+      
+      if (ball.x < 0) ball.x = 0;
+      if (ball.x > W) ball.x = W;
+      if (ball.y < 0) ball.y = 0;
+      if (ball.y > H) ball.y = H;
+      
+      ball.vx *= 0.98;
+      ball.vy *= 0.98;
+      
+      if (Math.hypot(ball.vx, ball.vy) < 5) {
+        moving = false;
+      }
+      
+      if (Math.hypot(ball.x - hole.x, ball.y - hole.y) < 20) {
+        holeComplete = true;
+        moving = false;
+        score += Math.max(100 - strokes * 10, 10);
+      }
+    }
+    
+    function draw() {
+      ctx.fillStyle = '#0d4620';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      
+      if (images.gl_bg) {
+        ctx.drawImage(images.gl_bg, 0, 0, cv.width, cv.height);
+      }
+      
+      // Grass
+      ctx.fillStyle = '#1d6b2f';
+      ctx.fillRect(20, 100, 320, 480);
+      
+      if (images.gl_grass) {
+        ctx.globalAlpha = 0.6;
+        ctx.drawImage(images.gl_grass, 20, 100, 320, 200);
+        ctx.globalAlpha = 1;
+      }
+      
+      // Sand trap
+      if (images.gl_sand) {
+        ctx.drawImage(images.gl_sand, 100, 250, 160, 100);
+      } else {
+        ctx.fillStyle = '#d4af37';
+        ctx.fillRect(100, 250, 160, 100);
+      }
+      
+      // Hole flag
+      if (images.gl_flag) {
+        ctx.drawImage(images.gl_flag, hole.x - 20, hole.y - 30, 40, 40);
+      } else {
+        ctx.fillStyle = '#ff4444';
+        ctx.beginPath();
+        ctx.arc(hole.x, hole.y, 12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      
+      // Ball
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, BR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#cccccc';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      
+      // Drag indicator
+      if (drag) {
+        const dx = drag.x0 - drag.x;
+        const dy = drag.y0 - drag.y;
+        ctx.strokeStyle = 'rgba(255, 255, 0, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(ball.x, ball.y);
+        ctx.lineTo(ball.x + dx, ball.y + dy);
+        ctx.stroke();
+      }
+      
+      // HUD
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+      ctx.fillRect(0, 0, cv.width, 50);
+      ctx.fillStyle = '#ffff00';
+      ctx.font = 'bold 20px Arial';
+      ctx.fillText('MINI GOLF KITT', 20, 30);
+      ctx.fillStyle = '#00ff88';
+      ctx.font = '14px Arial';
+      ctx.fillText(`Strokes: ${strokes}`, cv.width - 150, 30);
+      
+      if (holeComplete) {
+        ctx.fillStyle = 'rgba(0, 255, 0, 0.3)';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.fillStyle = '#00ff88';
+        ctx.font = 'bold 32px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('¡HOLE IN!', cv.width / 2, cv.height / 2);
+        ctx.font = '16px Arial';
+        ctx.fillText(`+${Math.max(100 - strokes * 10, 10)} pts`, cv.width / 2, cv.height / 2 + 40);
+      }
+    }
+    
+    function gameLoop() {
+      if (gameReady) {
+        update();
+        draw();
+      }
+      requestAnimationFrame(gameLoop);
+    }
+    
+    loadAssets();
+    resetBall();
+    gameLoop();
+  </script>
+</body>
+</html>
