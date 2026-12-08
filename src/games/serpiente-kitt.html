@@ -1,148 +1,239 @@
 <!DOCTYPE html>
-<html lang="es" data-kgh-game="serpiente-kitt">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>SERPIENTE KITT · KITTGAMES</title>
-<style>html,body{margin:0;height:100%;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}canvas{display:block}</style>
-<script>/*KGH_BRIDGE*/</script></head>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>SERPIENTE KITT · KITTGAMES</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; background: #0a0e27; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #fff; font-family: Arial; text-align: center; z-index: 999; }
+    .loading-bar { width: 200px; height: 20px; border: 2px solid #666; margin: 20px auto; border-radius: 10px; overflow: hidden; }
+    .loading-bar-fill { height: 100%; background: linear-gradient(90deg, #00ff88, #00ccff); width: 0%; transition: width 0.1s; }
+  </style>
+</head>
 <body>
-<script>
-// SERPIENTE KITT — la clásica, con la cara de Kitt de cabeza. Desliza para girar, o toca a la izquierda/derecha para girar a ese lado.
-// Simulación por pasos con la semilla del hub: misma semilla = misma comida y mismas rocas.
-(function () {
-  var K = window.KGH, cv = K.canvas('#0B2A3A'), ctx = cv.ctx, W = cv.W, H = cv.H;
-  var C = 24, COLS = 15, ROWS = 22, OX = 0, OY = 96, R, st, P = K.particles();
-  var ac = null;
-  function tone(f0, f1, dur, type, vol, delay) {
-    if (K.opts.sound === false) return;
-    try {
-      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-      var t = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = ac.createGain();
-      o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.07, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.03);
-    } catch (e) {}
-  }
-  var DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]]; // 0 arriba, 1 derecha, 2 abajo, 3 izquierda
-  function interval() { return Math.max(0.082, 0.19 - st.apples * 0.0035) * (st.slowT > 0 ? 1.45 : 1); }
-  function reset() {
-    R = K.rng(K.seed);
-    var cx = Math.floor(COLS / 2), cy = Math.floor(ROWS / 2);
-    st = { t: 0, acc: 0, tick: 0, alive: true, score: 0, apples: 0, combo: 0, comboT: 0, fever: 0, slowT: 0, dir: 1, q: [], body: [{ x: cx, y: cy }, { x: cx - 1, y: cy }, { x: cx - 2, y: cy }], prev: null,
-      food: null, gold: null, rocks: [], grow: 0, shake: 0, flash: 0, msg: null, msgT: 0, passMsg: 0, passed: 0, why: '', golds: 0 };
-    st.prev = st.body.map(function (b) { return { x: b.x, y: b.y }; });
-    st.food = spawn();
-  }
-  function occupied(x, y) {
-    for (var i = 0; i < st.body.length; i++) if (st.body[i].x === x && st.body[i].y === y) return true;
-    for (var j = 0; j < st.rocks.length; j++) if (st.rocks[j].x === x && st.rocks[j].y === y) return true;
-    if (st.food && st.food.x === x && st.food.y === y) return true; if (st.gold && st.gold.x === x && st.gold.y === y) return true; return false;
-  }
-  function spawn() { for (var i = 0; i < 200; i++) { var x = Math.floor(R() * COLS), y = Math.floor(R() * ROWS); if (!occupied(x, y)) return { x: x, y: y }; } return { x: 0, y: 0 }; }
-  function rock() {
-    for (var i = 0; i < 200; i++) { var x = Math.floor(R() * COLS), y = Math.floor(R() * ROWS), h = st.body[0]; if (occupied(x, y)) continue;
-      if (Math.abs(x - h.x) + Math.abs(y - h.y) < 6) continue; st.rocks.push({ x: x, y: y, born: st.t }); return; }
-  }
-  // ---------- control ----------
-  function turn(d) {
-    if (!st || !st.alive || !K.t0) return; var cur = st.q.length ? st.q[st.q.length - 1] : st.dir;
-    if (d === cur || (d + 2) % 4 === cur) return; if (st.q.length < 2) { st.q.push(d); K.input(); }
-  }
-  function rel(s) { var cur = st.q.length ? st.q[st.q.length - 1] : st.dir; turn((cur + (s < 0 ? 3 : 1)) % 4); }
-  var pd = null;
-  addEventListener('pointerdown', function (e) { e.preventDefault(); pd = { x: e.clientX, y: e.clientY, id: e.pointerId, done: false }; });
-  addEventListener('pointermove', function (e) {
-    if (!pd || pd.done) return; var dx = e.clientX - pd.x, dy = e.clientY - pd.y;
-    if (Math.hypot(dx, dy) > 22) { pd.done = true; turn(Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0)); }
-  });
-  addEventListener('pointerup', function (e) { if (pd && !pd.done) { var p = cv.toLocal(e.clientX, e.clientY); rel(p.x < W / 2 ? -1 : 1); } pd = null; });
-  addEventListener('keydown', function (e) { var m = { ArrowUp: 0, KeyW: 0, ArrowRight: 1, KeyD: 1, ArrowDown: 2, KeyS: 2, ArrowLeft: 3, KeyA: 3 }[e.code]; if (m != null) { e.preventDefault(); turn(m); } });
-  // ---------- simulación ----------
-  function mult() { return st.fever > 0 ? 2 : 1; }
-  function step() {
-    if (st.q.length) st.dir = st.q.shift();
-    var h = st.body[0], d = DIRS[st.dir], nx = h.x + d[0], ny = h.y + d[1];
-    st.prev = st.body.map(function (b) { return { x: b.x, y: b.y }; });
-    if (nx < 0 || ny < 0 || nx >= COLS || ny >= ROWS) return die('¡CONTRA EL MURO!');
-    for (var r = 0; r < st.rocks.length; r++) if (st.rocks[r].x === nx && st.rocks[r].y === ny) return die('¡UNA ROCA!');
-    var tailFree = st.grow > 0 ? 0 : 1; for (var i = 0; i < st.body.length - tailFree; i++) if (st.body[i].x === nx && st.body[i].y === ny) return die('¡TE HAS MORDIDO!');
-    st.body.unshift({ x: nx, y: ny });
-    if (st.grow > 0) { st.grow--; st.prev.push({ x: st.prev[st.prev.length - 1].x, y: st.prev[st.prev.length - 1].y }); } else st.body.pop();
-    if (st.food && nx === st.food.x && ny === st.food.y) eat(false);
-    else if (st.gold && nx === st.gold.x && ny === st.gold.y) eat(true);
-    K.track(st.t, nx * C + C / 2, OY + ny * C + C / 2, st.apples);
-  }
-  function eat(gold) {
-    var f = gold ? st.gold : st.food, px = f.x * C + C / 2, py = OY + f.y * C + C / 2;
-    st.comboT > 0 ? st.combo = Math.min(5, st.combo + 1) : st.combo = 1; st.comboT = 2.6;
-    var pts = gold ? 50 : 10; pts = (pts + (st.combo > 1 ? st.combo * 5 : 0)) * mult(); st.score += pts; st.grow += gold ? 3 : 1; st.apples++;
-    if (gold) { st.gold = null; st.fever = 6; st.golds++; st.msg = '¡FIEBRE ×2!'; st.msgT = 1.2; st.flash = 0.2; tone(660, 1320, 0.25, 'square', 0.05); tone(990, 1760, 0.3, 'triangle', 0.05, 0.1); }
-    else { st.food = spawn(); tone(420 + st.combo * 70, 640 + st.combo * 90, 0.1, 'triangle', 0.07); if (st.apples % 5 === 0) rock(); if (st.apples % 7 === 0 && !st.gold) { st.gold = spawn(); st.goldT = 8; } if (st.apples % 12 === 0) { st.slowT = 4; st.msg = 'RELAX…'; st.msgT = 1; } }
-    for (var i = 0; i < 10; i++) P.burst(px, py, gold ? '#FDE68A' : '#F87171', 1, 130);
-    st.popTxt = { x: px, y: py, s: '+' + pts, t: 0.7 };
-    K.score(st.score, st.t);
-  }
-  function die(why) {
-    if (!st.alive) return; st.alive = false; st.why = why; st.shake = 0.5; tone(200, 40, 0.6, 'sawtooth', 0.07); var h = st.body[0]; for (var i = 0; i < 24; i++) P.burst(h.x * C + C / 2, OY + h.y * C + C / 2, '#F97316', 1, 220);
-    K.track(st.t, h.x * C, OY + h.y * C, st.apples, true);
-    setTimeout(function () { K.end(st.score, { manzanas: st.apples, doradas: st.golds, longitud: st.body.length }); }, 1000);
-  }
-  function sim(dt) {
-    st.t += dt; st.comboT = Math.max(0, st.comboT - dt); if (!st.comboT) st.combo = 0; st.fever = Math.max(0, st.fever - dt); st.slowT = Math.max(0, st.slowT - dt);
-    if (st.gold) { st.goldT -= dt; if (st.goldT <= 0) st.gold = null; }
-    st.tick += dt; var iv = interval(); while (st.tick >= iv && st.alive) { st.tick -= iv; step(); iv = interval(); }
-    if (Math.floor(st.t * 2) !== Math.floor((st.t - dt) * 2)) K.score(st.score, st.t);
-  }
-  // ---------- dibujo ----------
-  function head(x, y, size, rot) {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(rot); var r = size / 2, face = K.img('portrait');
-    ctx.fillStyle = '#FFF6EC'; ctx.beginPath(); ctx.arc(0, 0, r + 3, 0, 7); ctx.fill(); ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.clip();
-    if (face) ctx.drawImage(face, -r, -r, size, size); else { ctx.fillStyle = K.pal.skin; ctx.fillRect(-r, -r, size, size); ctx.fillStyle = '#131210'; ctx.fillRect(-r * 0.4, -r * 0.1, 3, 4); ctx.fillRect(r * 0.3, -r * 0.1, 3, 4); }
-    ctx.restore(); ctx.strokeStyle = '#131210'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, r + 3, 0, 7); ctx.stroke(); ctx.restore();
-  }
-  var last = 0;
-  function frame(ts) {
-    var dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts;
-    if (st.alive) { st.acc += dt; while (st.acc >= 1 / 120 && st.alive) { sim(1 / 120); st.acc -= 1 / 120; } }
-    draw(dt); requestAnimationFrame(frame);
-  }
-  function cxy(c) { return c * C + C / 2; }
-  function draw(dt) {
-    cv.begin(); var sx = st.shake > 0 ? (Math.random() - 0.5) * 12 * st.shake : 0, sy = st.shake > 0 ? (Math.random() - 0.5) * 12 * st.shake : 0; st.shake = Math.max(0, st.shake - dt);
-    ctx.save(); ctx.translate(sx, sy);
-    ctx.fillStyle = '#0B2A3A'; ctx.fillRect(0, 0, W, H);
-    for (var y = 0; y < ROWS; y++) for (var x = 0; x < COLS; x++) { ctx.fillStyle = (x + y) % 2 ? '#14506B' : '#17607F'; ctx.fillRect(OX + x * C, OY + y * C, C, C); }
-    if (st.fever > 0) { ctx.fillStyle = 'rgba(251,191,36,' + (0.1 + 0.05 * Math.sin(st.t * 12)) + ')'; ctx.fillRect(0, OY, W, ROWS * C); }
-    ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 4; ctx.strokeRect(2, OY - 2, W - 4, ROWS * C + 4);
-    // rocas
-    st.rocks.forEach(function (r) { var a = Math.min(1, (st.t - r.born) / 0.4); var rk = K.img('art.sn_rock'); if (rk) { ctx.globalAlpha = a; ctx.drawImage(rk, cxy(r.x) - 15, OY + cxy(r.y) - 15, 30, 30); ctx.globalAlpha = 1; return; } ctx.globalAlpha = a; ctx.fillStyle = '#64748B'; ctx.beginPath(); ctx.arc(cxy(r.x), OY + cxy(r.y), C * 0.46, 0, 7); ctx.fill(); ctx.strokeStyle = '#131210'; ctx.lineWidth = 3; ctx.stroke(); ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.beginPath(); ctx.arc(cxy(r.x) - 4, OY + cxy(r.y) - 5, 4, 0, 7); ctx.fill(); ctx.globalAlpha = 1; });
-    // comida
-    var f = st.food; var ap = K.img('art.sn_apple'); if (f && ap) { var pu2 = 1 + Math.sin(st.t * 8) * 0.07; ctx.drawImage(ap, cxy(f.x) - 17 * pu2, OY + cxy(f.y) - 17 * pu2, 34 * pu2, 34 * pu2); } else if (f) { var pu = 1 + Math.sin(st.t * 8) * 0.08, fx = cxy(f.x), fy = OY + cxy(f.y); ctx.fillStyle = '#EF4444'; ctx.beginPath(); ctx.arc(fx, fy + 1, C * 0.38 * pu, 0, 7); ctx.fill(); ctx.strokeStyle = '#131210'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.fillStyle = '#22C55E'; ctx.fillRect(fx - 1, fy - 12, 3, 6); ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.beginPath(); ctx.arc(fx - 4, fy - 3, 3, 0, 7); ctx.fill(); }
-    if (st.gold) { var gx = cxy(st.gold.x), gy = OY + cxy(st.gold.y), bl = st.goldT < 2.5 && Math.floor(st.t * 8) % 2; var sti = K.img('art.sn_star'); if (!bl && sti) { ctx.save(); ctx.translate(gx, gy); var sp = 1 + Math.sin(st.t * 7) * 0.1; ctx.drawImage(sti, -19 * sp, -19 * sp, 38 * sp, 38 * sp); ctx.restore(); } else if (!bl) { ctx.save(); ctx.translate(gx, gy); ctx.rotate(st.t * 2); ctx.fillStyle = '#FBBF24'; ctx.beginPath(); for (var q = 0; q < 10; q++) { var rq = q % 2 ? 6 : 13, aq = q * Math.PI / 5; ctx.lineTo(Math.cos(aq) * rq, Math.sin(aq) * rq); } ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#131210'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.restore(); } }
-    // fantasma
-    var gh = K.ghostAt(st.t); if (gh) { if (gh.done) { K.ghostTag(ctx, gh.a, gh.b - 20, K.ghost.nick + ' ✖'); } else { head(gh.a, gh.b, 18, 0); ctx.globalAlpha = 1; K.ghostTag(ctx, gh.a, gh.b - 22, K.ghost.nick); } }
-    if (gh && !st.passed && st.alive && gh.c > 0 && st.apples > gh.c) { st.passed = 1; st.passMsg = 1.8; }
-    // serpiente (interpolada entre pasos)
-    var k = st.alive ? Math.min(1, st.tick / interval()) : 1, n = st.body.length, pts = [];
-    for (var i = 0; i < n; i++) { var b = st.body[i], p0 = st.prev[i] || b; pts.push({ x: cxy(p0.x + (b.x - p0.x) * k), y: OY + cxy(p0.y + (b.y - p0.y) * k) }); }
-    for (var j = n - 1; j >= 1; j--) { var t = 1 - j / n, rad = 5 + t * 8, hue = st.fever > 0 ? 45 : 160; ctx.fillStyle = 'hsl(' + (hue - t * 20) + ',70%,' + (44 + t * 8) + '%)'; ctx.beginPath(); ctx.arc(pts[j].x, pts[j].y, rad, 0, 7); ctx.fill(); ctx.strokeStyle = '#131210'; ctx.lineWidth = 2; ctx.stroke(); }
-    var d = DIRS[st.dir], hr = Math.atan2(d[1], d[0]) + Math.PI / 2; head(pts[0].x, pts[0].y, C + 4, hr * 0.0);
-    P.step(ctx, dt);
-    if (st.popTxt && st.popTxt.t > 0) { st.popTxt.t -= dt; K.text(ctx, st.popTxt.s, st.popTxt.x, st.popTxt.y - 20 - (0.7 - st.popTxt.t) * 40, 16, '#FDE68A'); }
-    ctx.restore();
-    if (st.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + st.flash + ')'; ctx.fillRect(0, 0, W, H); st.flash = Math.max(0, st.flash - dt); }
-    // HUD
-    K.text(ctx, String(st.score), W / 2, 40, 40, '#FFF6EC');
-    K.text(ctx, 'MANZANAS ' + st.apples, 70, 78, 13, '#BAE6FD');
-    if (st.combo > 1) K.text(ctx, 'COMBO ×' + st.combo, W - 70, 78, 13, '#FDE68A'); if (st.fever > 0) K.text(ctx, 'FIEBRE ' + st.fever.toFixed(1) + 's', W / 2, 78, 14, '#FBBF24');
-    if (st.msgT > 0) { st.msgT -= dt; K.text(ctx, st.msg, W / 2, 330, 28, '#FDE68A'); }
-    if (st.passMsg > 0) { st.passMsg -= dt; K.text(ctx, '¡HAS SUPERADO A ' + K.ghost.nick + '!', W / 2, 120, 14, '#0EA5B7'); }
-    if (!st.alive && st.why) K.text(ctx, st.why, W / 2, 300, 24, '#FDA4AF');
-    if (st.t < 5 && st.alive) K.text(ctx, 'DESLIZA PARA GIRAR · O TOCA IZQ/DER', W / 2, 626, 12, '#FFF6EC');
-    cv.end();
-  }
-  reset();
-  requestAnimationFrame(function (ts) { last = ts; draw(0); }); K.redraw = function () { draw(0); };
-  K.onStart(function () { reset(); requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); }); });
-  window.__snake = { state: function () { return st; }, turn: turn, COLS: COLS, ROWS: ROWS };
-})();
-</script>
-</body></html>
+  <div id="loading">
+    <div>Cargando assets...</div>
+    <div class="loading-bar"><div class="loading-bar-fill"></div></div>
+    <div id="loadStatus">0/8</div>
+  </div>
+  <canvas id="game"></canvas>
+  <script>
+    const cv = document.getElementById('game');
+    const ctx = cv.getContext('2d');
+    const K = window.KGH || {};
+    
+    // Resize canvas
+    function resizeCanvas() {
+      cv.width = window.innerWidth;
+      cv.height = window.innerHeight;
+    }
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+    
+    // Assets configuration
+    const ASSETS = {
+      sn_arena: './assets/art/g/sn_arena.webp',
+      sn_body: './assets/art/g/sn_body.webp',
+      sn_apple: './assets/art/g/sn_apple.webp',
+      sn_star: './assets/art/g/sn_star.webp'
+    };
+    
+    const images = {};
+    let assetsLoaded = 0;
+    let totalAssets = Object.keys(ASSETS).length;
+    let gameReady = false;
+    
+    // Preload assets
+    async function loadAssets() {
+      const promises = Object.entries(ASSETS).map(([name, src]) => {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            images[name] = img;
+            assetsLoaded++;
+            updateLoadingBar();
+            resolve();
+          };
+          img.onerror = () => {
+            console.warn(`Failed to load: ${src}`);
+            assetsLoaded++;
+            updateLoadingBar();
+            resolve();
+          };
+          img.src = src;
+        });
+      });
+      await Promise.all(promises);
+      gameReady = true;
+      document.getElementById('loading').style.display = 'none';
+    }
+    
+    function updateLoadingBar() {
+      const pct = (assetsLoaded / totalAssets) * 100;
+      document.querySelector('.loading-bar-fill').style.width = pct + '%';
+      document.getElementById('loadStatus').textContent = `${assetsLoaded}/${totalAssets}`;
+    }
+    
+    // Game state
+    const W = 360, H = 640;
+    const GRID = 20;
+    let snake = [{x: 9, y: 10}, {x: 8, y: 10}, {x: 7, y: 10}];
+    let apple = {x: 15, y: 5};
+    let direction = {x: 1, y: 0};
+    let nextDirection = {x: 1, y: 0};
+    let score = 0;
+    let gameOver = false;
+    let gameStarted = false;
+    let frameCount = 0;
+    let speed = 8;
+    
+    // Input
+    document.addEventListener('keydown', (e) => {
+      if (!gameStarted) gameStarted = true;
+      if (e.key === 'ArrowUp' && direction.y === 0) nextDirection = {x: 0, y: -1};
+      if (e.key === 'ArrowDown' && direction.y === 0) nextDirection = {x: 0, y: 1};
+      if (e.key === 'ArrowLeft' && direction.x === 0) nextDirection = {x: -1, y: 0};
+      if (e.key === 'ArrowRight' && direction.x === 0) nextDirection = {x: 1, y: 0};
+    });
+    
+    document.addEventListener('touchstart', (e) => {
+      if (!gameStarted) gameStarted = true;
+    });
+    
+    // Update
+    function update() {
+      if (!gameStarted || gameOver) return;
+      
+      frameCount++;
+      if (frameCount % speed !== 0) return;
+      
+      direction = nextDirection;
+      const head = {x: snake[0].x + direction.x, y: snake[0].y + direction.y};
+      
+      // Colisión con paredes
+      if (head.x < 0 || head.x >= 18 || head.y < 0 || head.y >= 32) {
+        gameOver = true;
+        return;
+      }
+      
+      // Colisión consigo mismo
+      if (snake.some(seg => seg.x === head.x && seg.y === head.y)) {
+        gameOver = true;
+        return;
+      }
+      
+      snake.unshift(head);
+      
+      // Comió manzana
+      if (head.x === apple.x && head.y === apple.y) {
+        score += 10;
+        apple = {x: Math.floor(Math.random() * 18), y: Math.floor(Math.random() * 32)};
+      } else {
+        snake.pop();
+      }
+    }
+    
+    // Draw
+    function draw() {
+      // Background with arena image
+      ctx.fillStyle = '#0a1f2e';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      
+      if (images.sn_arena) {
+        ctx.drawImage(images.sn_arena, 10, 60, cv.width - 20, cv.height - 160);
+      }
+      
+      // Grid pattern fallback
+      ctx.strokeStyle = 'rgba(0, 255, 136, 0.1)';
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 18; i++) {
+        const x = 10 + (i * GRID);
+        ctx.beginPath();
+        ctx.moveTo(x, 60);
+        ctx.lineTo(x, cv.height - 100);
+        ctx.stroke();
+      }
+      for (let j = 0; j < 32; j++) {
+        const y = 60 + (j * GRID);
+        ctx.beginPath();
+        ctx.moveTo(10, y);
+        ctx.lineTo(cv.width - 10, y);
+        ctx.stroke();
+      }
+      
+      // Draw apple
+      const appleX = 10 + apple.x * GRID;
+      const appleY = 60 + apple.y * GRID;
+      if (images.sn_apple) {
+        ctx.drawImage(images.sn_apple, appleX - GRID/2, appleY - GRID/2, GRID, GRID);
+      } else {
+        ctx.fillStyle = '#ff4444';
+        ctx.fillRect(appleX - 6, appleY - 6, 12, 12);
+      }
+      
+      // Draw snake
+      snake.forEach((seg, idx) => {
+        const sx = 10 + seg.x * GRID;
+        const sy = 60 + seg.y * GRID;
+        
+        if (idx === 0 && images.sn_apple) {
+          // Cabeza - usar star como marcador
+          if (images.sn_star) {
+            ctx.drawImage(images.sn_star, sx - GRID/2, sy - GRID/2, GRID + 4, GRID + 4);
+          } else {
+            ctx.fillStyle = '#ff8844';
+            ctx.beginPath();
+            ctx.arc(sx, sy, 10, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else {
+          // Cuerpo
+          if (images.sn_body) {
+            ctx.drawImage(images.sn_body, sx - GRID/2, sy - GRID/2, GRID, GRID);
+          } else {
+            ctx.fillStyle = '#00ff88';
+            ctx.fillRect(sx - 6, sy - 6, 12, 12);
+          }
+        }
+      });
+      
+      // HUD
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.fillRect(0, 0, cv.width, 50);
+      ctx.fillStyle = '#00ff88';
+      ctx.font = 'bold 20px Arial';
+      ctx.fillText('SERPIENTE KITT', 20, 30);
+      ctx.fillStyle = '#ffff00';
+      ctx.font = '16px Arial';
+      ctx.fillText(`Score: ${score}`, cv.width - 150, 30);
+      
+      if (gameOver) {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.fillStyle = '#ff4444';
+        ctx.font = 'bold 32px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('GAME OVER', cv.width / 2, cv.height / 2 - 40);
+        ctx.fillStyle = '#ffff00';
+        ctx.font = '20px Arial';
+        ctx.fillText(`Final Score: ${score}`, cv.width / 2, cv.height / 2 + 20);
+      }
+    }
+    
+    // Game loop
+    function gameLoop() {
+      if (gameReady) {
+        update();
+        draw();
+      }
+      requestAnimationFrame(gameLoop);
+    }
+    
+    loadAssets();
+    gameLoop();
+  </script>
+</body>
+</html>

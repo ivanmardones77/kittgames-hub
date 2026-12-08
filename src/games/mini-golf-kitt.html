@@ -1,173 +1,250 @@
 <!DOCTYPE html>
-<html lang="es" data-kgh-game="mini-golf-kitt">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>MINI GOLF KITT · KITTGAMES</title>
-<style>html,body{margin:0;height:100%;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}canvas{display:block}</style>
-<script>/*KGH_BRIDGE*/</script></head>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+  <title>MINI GOLF KITT · KITTGAMES</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; background: #0d4620; }
+    canvas { display: block; width: 100%; height: 100%; }
+    #loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #fff; font-family: Arial; text-align: center; z-index: 999; }
+    .loading-bar { width: 200px; height: 20px; border: 2px solid #666; margin: 20px auto; border-radius: 10px; overflow: hidden; }
+    .loading-bar-fill { height: 100%; background: linear-gradient(90deg, #00ff88, #00ccff); width: 0%; transition: width 0.1s; }
+  </style>
+</head>
 <body>
-<script>
-// MINI GOLF KITT — 9 hoyos. Arrastra hacia atrás (como un tirachinas) y suelta. Menos golpes = más puntos.
-// Simulación a paso fijo (1/120 s). Los 9 hoyos salen de la semilla del hub, así que un reto es el mismo campo para todos.
-(function () {
-  var K = window.KGH, cv = K.canvas('#0F3D2A'), ctx = cv.ctx, W = cv.W, H = cv.H;
-  var STEP = 1 / 120, HOLES = 9, MAXS = 7, BR = 8, HR = 14, VMAX = 950, DRAGMAX = 150, FX0 = 18, FX1 = 342, FY0 = 92, FY1 = 560, R, st, P = K.particles();
-  var ac = null;
-  function tone(f0, f1, dur, type, vol, delay) {
-    if (K.opts.sound === false) return;
-    try {
-      ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-      var t = ac.currentTime + (delay || 0), o = ac.createOscillator(), g = ac.createGain();
-      o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f1), t + dur);
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.07, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.03);
-    } catch (e) {}
-  }
-  var SND = { hit: function (p) { tone(180 + p * 160, 90, 0.1, 'triangle', 0.09); }, wall: function () { tone(520, 380, 0.05, 'square', 0.025); }, cup: function () { tone(523, 1046, 0.25, 'triangle', 0.09); tone(784, 1568, 0.3, 'sine', 0.06, 0.1); }, splash: function () { tone(300, 80, 0.4, 'sawtooth', 0.05); } };
-  // ---------- campo ----------
-  function overlapsPt(rc, x, y, m) { return x > rc.x - m && x < rc.x + rc.w + m && y > rc.y - m && y < rc.y + rc.h + m; }
-  function level(i) {
-    var tee = { x: 70 + R() * 220, y: 520 }, hole = { x: 60 + R() * 240, y: 135 + R() * 45 };
-    var L = { tee: tee, hole: hole, walls: [], movers: [], water: [], sand: [], par: 2 + (i >= 4 ? 1 : 0) + (i >= 7 ? 1 : 0) };
-    var nw = Math.min(4, 1 + Math.floor(i / 2)), tries = 0;
-    while (L.walls.length < nw && tries++ < 60) {
-      var w = 70 + R() * 80, h = 14, x = FX0 + R() * (FX1 - FX0 - w), y = 230 + R() * 220, rc = { x: x, y: y, w: w, h: h };
-      if (overlapsPt(rc, tee.x, tee.y, 50) || overlapsPt(rc, hole.x, hole.y, 50)) continue;
-      var ok = true; L.walls.forEach(function (o) { if (Math.abs(o.y - y) < 60 && x < o.x + o.w + 50 && x + w > o.x - 50) ok = false; }); if (ok) L.walls.push(rc);
+  <div id="loading">
+    <div>Cargando assets...</div>
+    <div class="loading-bar"><div class="loading-bar-fill"></div></div>
+    <div id="loadStatus">0/5</div>
+  </div>
+  <canvas id="game"></canvas>
+  <script>
+    const cv = document.getElementById('game');
+    const ctx = cv.getContext('2d');
+    
+    function resizeCanvas() {
+      cv.width = window.innerWidth;
+      cv.height = window.innerHeight;
     }
-    var nm = i >= 3 ? (i >= 6 ? 2 : 1) : 0;
-    for (var m = 0; m < nm; m++) { var mw = 60 + R() * 30, cy = 270 + m * 90 + R() * 60; L.movers.push({ x: FX0, y: cy, w: mw, h: 16, cx: (FX0 + FX1 - mw) / 2, amp: (FX1 - FX0 - mw) / 2 - 6, per: 3 + R() * 2, ph: R() * 6.28, vx: 0 }); }
-    if (i >= 4) { for (var q = 0, nq = i >= 6 ? 2 : 1; q < nq; q++) { var tt = 0; while (tt++ < 40) { var wx = 70 + R() * 220, wy = 230 + R() * 230, wr = 24 + R() * 14; if (Math.hypot(wx - tee.x, wy - tee.y) < wr + 70 || Math.hypot(wx - hole.x, wy - hole.y) < wr + 60) continue; L.water.push({ x: wx, y: wy, r: wr }); break; } } }
-    if (i >= 2) { for (var s = 0; s < 2; s++) { var sx = 60 + R() * 240, sy = 200 + R() * 260, sr = 36 + R() * 20; if (Math.hypot(sx - hole.x, sy - hole.y) > sr + 40 && Math.hypot(sx - tee.x, sy - tee.y) > sr + 50) L.sand.push({ x: sx, y: sy, r: sr }); } }
-    return L;
-  }
-  function reset() {
-    R = K.rng(K.seed); var ls = []; for (var i = 0; i < HOLES; i++) ls.push(level(i));
-    st = { t: 0, acc: 0, alive: true, score: 0, hole: 0, levels: ls, strokes: 0, holeT: 0, ball: { x: 0, y: 0, vx: 0, vy: 0, sink: 0 }, last: { x: 0, y: 0 }, drag: null, moving: false, results: [], msg: null, msgT: 0, shake: 0, wait: 0, done: false, total: 0, ace: 0, flash: 0, passMsg: 0, passed: 0, trail: [] };
-    startHole();
-  }
-  function startHole() { var L = st.levels[st.hole]; st.strokes = 0; st.holeT = 0; st.ball = { x: L.tee.x, y: L.tee.y, vx: 0, vy: 0, sink: 0 }; st.last = { x: L.tee.x, y: L.tee.y }; st.moving = false; st.trail = []; }
-  // ---------- control ----------
-  function canAim() { return st && st.alive && !st.moving && !(st.wait > 0) && !st.ball.sink && K.t0; }
-  addEventListener('pointerdown', function (e) { e.preventDefault(); if (!canAim()) return; var p = cv.toLocal(e.clientX, e.clientY); st.drag = { x0: p.x, y0: p.y, x: p.x, y: p.y }; });
-  addEventListener('pointermove', function (e) { if (!st || !st.drag) return; var p = cv.toLocal(e.clientX, e.clientY); st.drag.x = p.x; st.drag.y = p.y; });
-  function release() {
-    var d = st && st.drag; if (!d) return; st.drag = null; if (!canAim()) return;
-    var dx = d.x0 - d.x, dy = d.y0 - d.y, len = Math.hypot(dx, dy); if (len < 14) return; shoot(dx / len, dy / len, Math.min(1, len / DRAGMAX));
-  }
-  addEventListener('pointerup', release); addEventListener('pointercancel', function () { if (st) st.drag = null; }); addEventListener('blur', function () { if (st) st.drag = null; });
-  function shoot(ux, uy, pw) {
-    K.input(); st.strokes++; var v = 160 + pw * (VMAX - 160); st.ball.vx = ux * v; st.ball.vy = uy * v; st.moving = true; st.last = { x: st.ball.x, y: st.ball.y };
-    SND.hit(pw); for (var i = 0; i < 6; i++) P.burst(st.ball.x, st.ball.y, '#FFF6EC', 1, 90);
-  }
-  // ---------- simulación ----------
-  function wallsOf(L) { return L.walls.concat(L.movers); }
-  function collide(b, rc, dt) {
-    var cx = Math.max(rc.x, Math.min(b.x, rc.x + rc.w)), cy = Math.max(rc.y, Math.min(b.y, rc.y + rc.h)), dx = b.x - cx, dy = b.y - cy, d2 = dx * dx + dy * dy;
-    if (d2 >= BR * BR) return false;
-    var d = Math.sqrt(d2), nx, ny;
-    if (d < 0.0001) { var l = b.x - rc.x, r = rc.x + rc.w - b.x, t = b.y - rc.y, bt = rc.y + rc.h - b.y, m = Math.min(l, r, t, bt); nx = m === l ? -1 : m === r ? 1 : 0; ny = m === t ? -1 : m === bt ? 1 : 0; if (!nx && !ny) ny = -1; d = 0; }
-    else { nx = dx / d; ny = dy / d; }
-    b.x += nx * (BR - d + 0.01); b.y += ny * (BR - d + 0.01);
-    var vn = b.vx * nx + b.vy * ny; if (vn < 0) { b.vx -= 1.85 * vn * nx; b.vy -= 1.85 * vn * ny; if (rc.vx) { b.vx += rc.vx * 0.6; } if (-vn > 90) { SND.wall(); P.burst(b.x, b.y, '#FDE68A', 3, 70); } }
-    return true;
-  }
-  function sim(dt) {
-    st.t += dt; var t = st.t, L = st.levels[st.hole], b = st.ball;
-    L.movers.forEach(function (m) { var nx = m.cx + Math.sin(t * 6.283 / m.per + m.ph) * m.amp; m.vx = (nx - m.x) / dt; m.x = nx; });
-    if (st.wait > 0) { st.wait -= dt; if (st.wait <= 0) nextHole(); return; }
-    st.holeT += dt;
-    if (b.sink) { b.sink += dt; b.x += (L.hole.x - b.x) * Math.min(1, dt * 14); b.y += (L.hole.y - b.y) * Math.min(1, dt * 14); if (b.sink > 0.35) holed(); return; }
-    if (st.moving) {
-      b.x += b.vx * dt; b.y += b.vy * dt;
-      var sp = Math.hypot(b.vx, b.vy), inSand = false; L.sand.forEach(function (s) { if (Math.hypot(b.x - s.x, b.y - s.y) < s.r) inSand = true; });
-      var damp = Math.exp(-(inSand ? 3.8 : 0.85) * dt); b.vx *= damp; b.vy *= damp; sp = Math.hypot(b.vx, b.vy);
-      var dec = (inSand ? 70 : 28) * dt; if (sp > 0) { var ns = Math.max(0, sp - dec); b.vx *= ns / sp; b.vy *= ns / sp; }
-      if (b.x < FX0 + BR) { b.x = FX0 + BR; if (b.vx < 0) { b.vx *= -0.88; SND.wall(); } } if (b.x > FX1 - BR) { b.x = FX1 - BR; if (b.vx > 0) { b.vx *= -0.88; SND.wall(); } }
-      if (b.y < FY0 + BR) { b.y = FY0 + BR; if (b.vy < 0) { b.vy *= -0.88; SND.wall(); } } if (b.y > FY1 - BR) { b.y = FY1 - BR; if (b.vy > 0) { b.vy *= -0.88; SND.wall(); } }
-      var ws = wallsOf(L); for (var pass = 0; pass < 2; pass++) for (var i = 0; i < ws.length; i++) collide(b, ws[i], dt);
-      for (var w = 0; w < L.water.length; w++) { var wa = L.water[w]; if (Math.hypot(b.x - wa.x, b.y - wa.y) < wa.r - 3) { splash(); return; } }
-      var dh = Math.hypot(b.x - L.hole.x, b.y - L.hole.y); sp = Math.hypot(b.vx, b.vy);
-      if (dh < HR - 2 && sp < 560) { b.sink = 0.001; b.vx = b.vy = 0; SND.cup(); P.burst(L.hole.x, L.hole.y, '#FDE68A', 14, 150); return; }
-      else if (dh < HR + 10 && sp < 560) { var pull = 520 * dt; b.vx += (L.hole.x - b.x) / Math.max(1, dh) * pull; b.vy += (L.hole.y - b.y) / Math.max(1, dh) * pull; }
-      if (sp < 10) { b.vx = b.vy = 0; st.moving = false; if (st.strokes >= MAXS) giveUp(); }
-      if (st.holeT > 40 && st.moving) { b.vx = b.vy = 0; st.moving = false; if (st.strokes >= MAXS) giveUp(); }
+    resizeCanvas();
+    window.addEventListener('resize', resizeCanvas);
+    
+    // Assets
+    const ASSETS = {
+      gl_bg: './assets/art/g/gl_bg.webp',
+      gl_grass: './assets/art/g/gl_grass.webp',
+      gl_flag: './assets/art/g/gl_flag.webp',
+      gl_castle: './assets/art/g/gl_castle.webp',
+      gl_sand: './assets/art/g/gl_sand.webp'
+    };
+    
+    const images = {};
+    let assetsLoaded = 0;
+    let totalAssets = Object.keys(ASSETS).length;
+    let gameReady = false;
+    
+    async function loadAssets() {
+      const promises = Object.entries(ASSETS).map(([name, src]) => {
+        return new Promise((resolve) => {
+          const img = new Image();
+          img.onload = () => {
+            images[name] = img;
+            assetsLoaded++;
+            updateLoadingBar();
+            resolve();
+          };
+          img.onerror = () => {
+            console.warn(`Failed: ${src}`);
+            assetsLoaded++;
+            updateLoadingBar();
+            resolve();
+          };
+          img.src = src;
+        });
+      });
+      await Promise.all(promises);
+      gameReady = true;
+      document.getElementById('loading').style.display = 'none';
     }
-    K.track(t, b.x, b.y, st.hole);
-  }
-  function splash() { var b = st.ball; SND.splash(); P.burst(b.x, b.y, '#7DD3FC', 16, 160); b.x = st.last.x; b.y = st.last.y; b.vx = b.vy = 0; st.moving = false; st.strokes++; st.msg = '¡AL AGUA! +1'; st.msgT = 1.2; if (st.strokes >= MAXS) giveUp(); }
-  function giveUp() { st.msg = 'DEMASIADOS GOLPES'; st.msgT = 1.3; finish(MAXS + 1); }
-  function holed() { finish(st.strokes); }
-  function finish(strokes) {
-    var L = st.levels[st.hole], par = L.par, pts;
-    if (strokes > MAXS) pts = 0; else if (strokes === 1) pts = 400; else { var d = strokes - par; pts = d <= -1 ? 300 : d === 0 ? 200 : d === 1 ? 140 : d === 2 ? 90 : 50; }
-    var bonus = strokes > MAXS ? 0 : Math.max(0, Math.round((16 - st.holeT) * 4)); pts += bonus;
-    st.score += pts; st.results.push(strokes > MAXS ? 'X' : strokes); if (strokes === 1) st.ace++;
-    var nm = strokes > MAXS ? '' : strokes === 1 ? '¡HOYO EN UNO!' : strokes - par <= -2 ? '¡ÁGUILA!' : strokes - par === -1 ? '¡BIRDIE!' : strokes === par ? 'PAR' : strokes - par === 1 ? 'BOGEY' : '+' + (strokes - par);
-    if (nm) { st.msg = nm + '  +' + pts; st.msgT = 1.6; }
-    if (strokes <= par) st.flash = 0.18; K.score(st.score, st.t); st.moving = false; st.wait = 1.6; st.ball.sink = st.ball.sink || 0.5;
-  }
-  function nextHole() {
-    st.wait = 0; st.hole++; if (st.hole >= HOLES) { st.alive = false; st.done = true; K.track(st.t, st.ball.x, st.ball.y, st.hole, true); var strokes = 0; st.results.forEach(function (r) { strokes += r === 'X' ? MAXS : r; });
-      setTimeout(function () { K.end(st.score, { golpes: strokes, hoyos_en_uno: st.ace, hoyos: HOLES }); }, 1100); return; }
-    startHole();
-  }
-  // ---------- dibujo ----------
-  function head(x, y, r, a) {
-    ctx.save(); ctx.globalAlpha = a; ctx.translate(x, y); var face = K.img('portrait');
-    ctx.fillStyle = '#FFF6EC'; ctx.beginPath(); ctx.arc(0, 0, r + 2, 0, 7); ctx.fill(); ctx.save(); ctx.beginPath(); ctx.arc(0, 0, r, 0, 7); ctx.clip();
-    if (face) ctx.drawImage(face, -r, -r, r * 2, r * 2); else { ctx.fillStyle = K.pal.skin; ctx.fillRect(-r, -r, r * 2, r * 2); } ctx.restore();
-    ctx.strokeStyle = '#131210'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, r + 2, 0, 7); ctx.stroke(); ctx.restore();
-  }
-  var last = 0;
-  function frame(ts) {
-    var dt = Math.min(0.05, (ts - last) / 1000 || 0); last = ts;
-    if (st.alive) { st.acc += dt; while (st.acc >= STEP && st.alive) { sim(STEP); st.acc -= STEP; } }
-    draw(dt); requestAnimationFrame(frame);
-  }
-  function draw(dt) {
-    var L = st.levels[Math.min(st.hole, HOLES - 1)], b = st.ball; cv.begin();
-    var g0 = ctx.createLinearGradient(0, 0, 0, H); g0.addColorStop(0, '#0B2E20'); g0.addColorStop(1, '#0F3D2A'); ctx.fillStyle = g0; ctx.fillRect(0, 0, W, H);
-    // césped a rayas
-    ctx.fillStyle = '#2F8F4E'; ctx.fillRect(FX0, FY0, FX1 - FX0, FY1 - FY0); var grs = K.img('art.gl_grass'); if (grs) ctx.drawImage(grs, FX0, FY0, FX1 - FX0, FY1 - FY0); else for (var s = 0; s < 9; s++) { ctx.fillStyle = s % 2 ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.05)'; ctx.fillRect(FX0, FY0 + s * 52, FX1 - FX0, 52); }
-    L.sand.forEach(function (sa) { ctx.fillStyle = '#E7C98B'; ctx.beginPath(); ctx.arc(sa.x, sa.y, sa.r, 0, 7); ctx.fill(); ctx.strokeStyle = '#C79B4B'; ctx.lineWidth = 3; ctx.stroke(); });
-    L.water.forEach(function (w) { ctx.fillStyle = '#2B8CD6'; ctx.beginPath(); ctx.arc(w.x, w.y, w.r, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(w.x, w.y, w.r - 6 + Math.sin(st.t * 3) * 2, 0, 7); ctx.stroke(); });
-    // hoyo y bandera
-    ctx.fillStyle = '#0B0B0B'; ctx.beginPath(); ctx.arc(L.hole.x, L.hole.y, HR, 0, 7); ctx.fill(); ctx.strokeStyle = '#FFF6EC'; ctx.lineWidth = 2; ctx.stroke();
-    // marco y muros
-    ctx.strokeStyle = '#7C4A1E'; ctx.lineWidth = 8; ctx.strokeRect(FX0 - 4, FY0 - 4, FX1 - FX0 + 8, FY1 - FY0 + 8);
-    var wd = K.img('art.gl_wood'); wallsOf(L).forEach(function (r) { ctx.fillStyle = '#C0733A'; ctx.fillRect(r.x, r.y, r.w, r.h); if (wd) ctx.drawImage(wd, r.x, r.y, r.w, r.h); ctx.strokeStyle = '#131210'; ctx.lineWidth = 3; ctx.strokeRect(r.x, r.y, r.w, r.h); ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(r.x + 3, r.y + 3, r.w - 6, 4); });
-    // tee
-    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.beginPath(); ctx.arc(L.tee.x, L.tee.y, 12, 0, 7); ctx.fill();
-    // fantasma
-    var gh = K.ghostAt(st.t); if (gh && gh.c === st.hole && !st.wait) { head(gh.a, gh.b, 8, 0.5); K.ghostTag(ctx, gh.a, gh.b - 20, K.ghost.nick); }
-    // bandera (encima del hoyo)
-    ctx.strokeStyle = '#FFF6EC'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(L.hole.x, L.hole.y); ctx.lineTo(L.hole.x, L.hole.y - 44); ctx.stroke(); ctx.fillStyle = '#E5391B'; ctx.beginPath(); ctx.moveTo(L.hole.x, L.hole.y - 44); ctx.lineTo(L.hole.x + 24 + Math.sin(st.t * 4) * 2, L.hole.y - 37); ctx.lineTo(L.hole.x, L.hole.y - 29); ctx.fill();
-    // bola (la cara de Kitt)
-    var sink = b.sink ? Math.max(0.2, 1 - b.sink * 2.2) : 1; ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.ellipse(b.x + 2, b.y + 5, BR, BR * 0.6, 0, 0, 7); ctx.fill();
-    if (!(b.sink > 0.34)) head(b.x, b.y, BR * sink + 1, 1);
-    // apuntar
-    if (st.drag && canAim()) {
-      var dx = st.drag.x0 - st.drag.x, dy = st.drag.y0 - st.drag.y, len = Math.hypot(dx, dy), pw = Math.min(1, len / DRAGMAX);
-      if (len > 14) { var ux = dx / len, uy = dy / len, col = pw < 0.4 ? '#A3E635' : pw < 0.75 ? '#FDE68A' : '#F87171'; ctx.fillStyle = col;
-        for (var k = 1; k <= 7; k++) { var dd = k * (14 + pw * 12); ctx.globalAlpha = 1 - k / 9; ctx.beginPath(); ctx.arc(b.x + ux * dd, b.y + uy * dd, 4, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
-        ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillRect(110, 578, 140, 14); ctx.fillStyle = col; ctx.fillRect(110, 578, 140 * pw, 14); ctx.strokeStyle = '#131210'; ctx.lineWidth = 2; ctx.strokeRect(110, 578, 140, 14); K.text(ctx, 'FUERZA', W / 2, 606, 12, '#FFF6EC'); }
+    
+    function updateLoadingBar() {
+      const pct = (assetsLoaded / totalAssets) * 100;
+      document.querySelector('.loading-bar-fill').style.width = pct + '%';
+      document.getElementById('loadStatus').textContent = `${assetsLoaded}/${totalAssets}`;
     }
-    P.step(ctx, dt);
-    if (st.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + st.flash + ')'; ctx.fillRect(0, 0, W, H); st.flash = Math.max(0, st.flash - dt); }
-    K.drawPops(ctx, dt);
-    // HUD
-    K.text(ctx, String(st.score), W / 2, 34, 34, '#FFF6EC');
-    K.text(ctx, 'HOYO ' + Math.min(st.hole + 1, HOLES) + '/' + HOLES, 66, 30, 14, '#BBF7D0'); K.text(ctx, 'PAR ' + L.par, W - 52, 30, 14, '#BBF7D0');
-    K.text(ctx, 'GOLPES ' + st.strokes, W / 2, 68, 15, '#FDE68A');
-    if (gh && !st.passed && st.alive && st.score > 0) { var gs = 0; K.ghost.s.forEach(function (q) { if (q[0] <= st.t * 10) gs = q[1]; }); if (st.score > gs && gs > 0) { st.passed = 1; st.passMsg = 1.8; } }
-    if (st.passMsg > 0) { st.passMsg -= dt; K.text(ctx, '¡HAS SUPERADO A ' + K.ghost.nick + '!', W / 2, 90, 14, '#0EA5B7'); }
-    if (st.msgT > 0) { st.msgT -= dt; K.text(ctx, st.msg, W / 2, 330, 26, '#FFF6EC'); }
-    if (st.t < 5 && st.alive && st.strokes === 0 && !st.drag) K.text(ctx, 'ARRASTRA HACIA ATRÁS Y SUELTA', W / 2, 600, 13, '#FFF6EC');
-    cv.end();
-  }
-  reset();
-  requestAnimationFrame(function (ts) { last = ts; draw(0); }); K.redraw = function () { draw(0); };
-  K.onStart(function () { reset(); requestAnimationFrame(function (ts) { last = ts; requestAnimationFrame(frame); }); });
-  window.__golf = { state: function () { return st; }, shoot: function (ux, uy, p) { if (canAim()) shoot(ux, uy, p); }, canAim: canAim };
-})();
-</script>
-</body></html>
+    
+    // Game
+    const W = 360, H = 640;
+    const BR = 8, HR = 14;
+    let ball = {x: 100, y: 500, vx: 0, vy: 0};
+    let hole = {x: 300, y: 100};
+    let drag = null;
+    let score = 0;
+    let strokes = 0;
+    let gameOver = false;
+    let holeComplete = false;
+    let moving = false;
+    
+    function resetBall() {
+      ball = {x: 100, y: 500, vx: 0, vy: 0};
+      strokes = 0;
+      moving = false;
+      holeComplete = false;
+    }
+    
+    cv.addEventListener('mousedown', (e) => {
+      if (moving || gameOver) return;
+      const rect = cv.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      if (Math.hypot(x - ball.x, y - ball.y) < 30) {
+        drag = {x0: x, y0: y, x, y};
+      }
+    });
+    
+    cv.addEventListener('mousemove', (e) => {
+      if (!drag) return;
+      const rect = cv.getBoundingClientRect();
+      drag.x = e.clientX - rect.left;
+      drag.y = e.clientY - rect.top;
+    });
+    
+    cv.addEventListener('mouseup', () => {
+      if (!drag || moving) {
+        drag = null;
+        return;
+      }
+      const dx = drag.x0 - drag.x;
+      const dy = drag.y0 - drag.y;
+      const len = Math.hypot(dx, dy);
+      if (len > 10) {
+        strokes++;
+        const v = 200 + (len / 2);
+        ball.vx = (dx / len) * v;
+        ball.vy = (dy / len) * v;
+        moving = true;
+      }
+      drag = null;
+    });
+    
+    function update() {
+      if (!moving) return;
+      
+      ball.vy += 400 * (1/60);
+      ball.x += ball.vx * (1/60);
+      ball.y += ball.vy * (1/60);
+      
+      if (ball.x < 0) ball.x = 0;
+      if (ball.x > W) ball.x = W;
+      if (ball.y < 0) ball.y = 0;
+      if (ball.y > H) ball.y = H;
+      
+      ball.vx *= 0.98;
+      ball.vy *= 0.98;
+      
+      if (Math.hypot(ball.vx, ball.vy) < 5) {
+        moving = false;
+      }
+      
+      if (Math.hypot(ball.x - hole.x, ball.y - hole.y) < 20) {
+        holeComplete = true;
+        moving = false;
+        score += Math.max(100 - strokes * 10, 10);
+      }
+    }
+    
+    function draw() {
+      ctx.fillStyle = '#0d4620';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      
+      if (images.gl_bg) {
+        ctx.drawImage(images.gl_bg, 0, 0, cv.width, cv.height);
+      }
+      
+      // Grass
+      ctx.fillStyle = '#1d6b2f';
+      ctx.fillRect(20, 100, 320, 480);
+      
+      if (images.gl_grass) {
+        ctx.globalAlpha = 0.6;
+        ctx.drawImage(images.gl_grass, 20, 100, 320, 200);
+        ctx.globalAlpha = 1;
+      }
+      
+      // Sand trap
+      if (images.gl_sand) {
+        ctx.drawImage(images.gl_sand, 100, 250, 160, 100);
+      } else {
+        ctx.fillStyle = '#d4af37';
+        ctx.fillRect(100, 250, 160, 100);
+      }
+      
+      // Hole flag
+      if (images.gl_flag) {
+        ctx.drawImage(images.gl_flag, hole.x - 20, hole.y - 30, 40, 40);
+      } else {
+        ctx.fillStyle = '#ff4444';
+        ctx.beginPath();
+        ctx.arc(hole.x, hole.y, 12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      
+      // Ball
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, BR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#cccccc';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      
+      // Drag indicator
+      if (drag) {
+        const dx = drag.x0 - drag.x;
+        const dy = drag.y0 - drag.y;
+        ctx.strokeStyle = 'rgba(255, 255, 0, 0.7)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(ball.x, ball.y);
+        ctx.lineTo(ball.x + dx, ball.y + dy);
+        ctx.stroke();
+      }
+      
+      // HUD
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+      ctx.fillRect(0, 0, cv.width, 50);
+      ctx.fillStyle = '#ffff00';
+      ctx.font = 'bold 20px Arial';
+      ctx.fillText('MINI GOLF KITT', 20, 30);
+      ctx.fillStyle = '#00ff88';
+      ctx.font = '14px Arial';
+      ctx.fillText(`Strokes: ${strokes}`, cv.width - 150, 30);
+      
+      if (holeComplete) {
+        ctx.fillStyle = 'rgba(0, 255, 0, 0.3)';
+        ctx.fillRect(0, 0, cv.width, cv.height);
+        ctx.fillStyle = '#00ff88';
+        ctx.font = 'bold 32px Arial';
+        ctx.textAlign = 'center';
+        ctx.fillText('¡HOLE IN!', cv.width / 2, cv.height / 2);
+        ctx.font = '16px Arial';
+        ctx.fillText(`+${Math.max(100 - strokes * 10, 10)} pts`, cv.width / 2, cv.height / 2 + 40);
+      }
+    }
+    
+    function gameLoop() {
+      if (gameReady) {
+        update();
+        draw();
+      }
+      requestAnimationFrame(gameLoop);
+    }
+    
+    loadAssets();
+    resetBall();
+    gameLoop();
+  </script>
+</body>
+</html>
