@@ -314,6 +314,7 @@
     if (st.feverMsg > 0) { st.feverMsg -= dt; K.text(ctx, '¡MODO FIEBRE!', W / 2, 190, 30, '#FB923C'); }
     if (st.alive) drawPad(dt);
     if (!K.t0) drawHelp();
+    if (!K.t0) { var _cov = K.img('art.surf_landscape'); ctx.fillStyle = '#0B2A4A'; ctx.fillRect(0, 0, W, H); if (_cov) ctx.drawImage(_cov, 0, (H - W) / 2, W, W); K.text(ctx, 'KITT SURF', W / 2, H - 80, 24, '#FFF6EC'); }
     cv.end();
   }
   reset();
