@@ -44,6 +44,7 @@ function evalGrid(g: Sym[][], lineBet: number) {
   return { total: Math.round(total), wins, jackpot };
 }
 const rand = () => STRIP[Math.floor(Math.random() * STRIP.length)];
+const colAt = (i: number): Sym[] => [STRIP[i], STRIP[(i + 1) % STRIP.length], STRIP[(i + 2) % STRIP.length]];
 const randGrid = () => Array.from({ length: 5 }, () => [rand(), rand(), rand()]) as Sym[][];
 
 export function Slots({ back }: { back: () => void }) {
@@ -53,6 +54,8 @@ export function Slots({ back }: { back: () => void }) {
   const [spinning, setSpinning] = useState<boolean[]>([false, false, false, false, false]);
   const [res, setRes] = useState<ReturnType<typeof evalGrid> | null>(null);
   const [big, setBig] = useState(0);
+  const [pos, setPos] = useState<number[]>([0, 0, 0, 0, 0]);
+  const [nudges, setNudges] = useState(0);
   const [pays, setPays] = useState(false);
   const timers = useRef<any[]>([]);
   useEffect(() => () => timers.current.forEach(clearInterval), []);
@@ -60,7 +63,9 @@ export function Slots({ back }: { back: () => void }) {
   const spin = () => {
     if (busy) return; if (w.coins < bet) { toast('Te faltan monedas', 'warn'); return; }
     setRes(null);
-    const final: Sym[][] = Array.from({ length: 5 }, () => { const s = Math.floor(Math.random() * STRIP.length); return [STRIP[s], STRIP[(s + 1) % STRIP.length], STRIP[(s + 2) % STRIP.length]]; });
+    const idx = Array.from({ length: 5 }, () => Math.floor(Math.random() * STRIP.length));
+    const final: Sym[][] = idx.map((s) => colAt(s));
+    setPos(idx); setNudges(0);
     setSpinning([true, true, true, true, true]);
     const spinningRef = { current: [true, true, true, true, true] };
     const anim = setInterval(() => setGrid((g) => g.map((col, r) => (spinningRef.current[r] ? [rand(), rand(), rand()] : col))), 70);
@@ -76,9 +81,19 @@ export function Slots({ back }: { back: () => void }) {
           const win = e.jackpot ? Math.max(e.total, bet * 200) : e.total;
           setRes({ ...e, total: win }); casinoRound('slots', bet, win);
           if (win >= bet * 10) setBig(win);
+          setNudges(Math.random() < 0.34 ? 1 + Math.floor(Math.random() * 3) : 0);
         }
       }, 650 + r * 260);
     }
+  };
+  const nudgeReel = (r: number) => {
+    if (busy || nudges <= 0) return;
+    const np = pos.slice(); np[r] = (np[r] + 1) % STRIP.length; setPos(np);
+    const ng = grid.map((c, i) => (i === r ? colAt(np[r]) : c)); setGrid(ng);
+    setNudges((n) => n - 1);
+    const e = evalGrid(ng, bet / 10); const nw = e.jackpot ? Math.max(e.total, bet * 200) : e.total;
+    const prev = res?.total || 0; if (nw > prev) { casinoRound('slots', 0, nw - prev); if (nw >= bet * 10) setBig(nw); }
+    setRes({ ...e, total: nw });
   };
   const win = !!res && res.total > 0;
   // medidas del mueble (sl_cabinet 640x969): hueco de la pantalla, botón rojo, palanca y panel de premio
@@ -89,7 +104,7 @@ export function Slots({ back }: { back: () => void }) {
         {/* rodillos: detrás del mueble, asomando por la pantalla */}
         <div className="absolute overflow-hidden bg-[radial-gradient(circle_at_50%_40%,#3b1d6e,#140b2b)]" style={{ left: SCR.l, top: SCR.t, width: SCR.w, height: SCR.h }}>
           <div className="absolute inset-[12px] grid grid-cols-5 gap-[6px]">
-            {grid.map((col, r) => <motion.div key={r} className="grid grid-rows-3 gap-[6px]" animate={spinning[r] ? { y: [0, 7, 0] } : { y: [-36, 11, 0] }} transition={spinning[r] ? { duration: 0.12, repeat: Infinity, ease: 'linear' } : { duration: 0.44, ease: [0.18, 1.5, 0.4, 1] }}>{col.map((sy, row) => {
+            {grid.map((col, r) => <motion.div key={r} className={cx('grid grid-rows-3 gap-[6px]', nudges > 0 && !busy && 'ring-2 ring-[#F5C542] rounded-lg cursor-pointer')} onClick={() => nudgeReel(r)} animate={spinning[r] ? { y: [0, 7, 0] } : { y: [-36, 11, 0] }} transition={spinning[r] ? { duration: 0.12, repeat: Infinity, ease: 'linear' } : { duration: 0.44, ease: [0.18, 1.5, 0.4, 1] }}>{col.map((sy, row) => {
               const hit = res?.wins.some((wn) => LINES[wn.line][r] === row && r < wn.n);
               return <div key={row} className={cx('relative bg-[radial-gradient(circle_at_50%_35%,#ffffff,#EDE3F7_70%,#CDB8E8)] overflow-hidden rounded-[10px] border-2 border-[#2a1650]', spinning[r] && 'blur-[2px]', hit && 'outline outline-[4px] outline-[#F5C542] z-10')}><SymIcon s={sy} dna={me.dna} /></div>;
             })}</motion.div>)}
@@ -110,6 +125,7 @@ export function Slots({ back }: { back: () => void }) {
         {win && <div className="absolute pointer-events-none" style={{ left: 150, top: 780, width: 340, height: 100 }}>{Array.from({ length: 8 }, (_, i) => <motion.div key={i + '-' + res!.total} className="absolute w-9 h-9" style={{ left: 20 + i * 38 }} initial={{ y: -20, opacity: 0 }} animate={{ y: [-20, 40, 30], opacity: [0, 1, 1] }} transition={{ delay: i * 0.06, duration: 0.6 }}><Ico name="coin" size={36} /></motion.div>)}</div>}
       </FitBox>
       <div className="shrink-0 pt-2 pb-3">
+        {nudges > 0 && <div className="mb-2 text-center mono text-[12px] text-[#F5C542] bg-[#131210] rounded-lg py-1.5">AVANCES ×{nudges} · toca un rodillo para avanzarlo</div>}
         <div className="flex items-center gap-2 mb-2">
           <div className="flex-1 min-w-0 overflow-x-auto no-scrollbar"><BetPicker value={bet} options={[10, 20, 50, 100, 200]} onChange={setBet} disabled={busy} /></div>
           <button onClick={() => setPays(true)} className="brut bg-card h-10 px-3 mono text-[11px] shrink-0" aria-label="Tabla de premios">PREMIOS</button>
