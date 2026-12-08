@@ -5,7 +5,7 @@ export interface ClubDef { id: string; name: string; color: number; emblem: stri
 export interface Challenge { id: string; from: string; to: string; game: string; seed: number; s: number; at: number; msg?: string; bet?: number }
 export interface ChatMsg { id: string; club: string; uid: string; t: 'emote' | 'frase' | 'sticker'; v: string; at: number }
 // Mensaje privado entre jugadores: texto, frase rápida o sticker.
-export interface DirectMsg { id: string; from: string; to: string; k: 'texto' | 'sticker' | 'frase' | 'duelo' | 'mesa' | 'cambio' | 'cambio_ok' | 'cambio_no'; v: string; at: number }
+export interface DirectMsg { id: string; from: string; to: string; k: 'texto' | 'sticker' | 'frase' | 'duelo' | 'mesa' | 'cambio' | 'cambio_ok' | 'cambio_no' | 'club'; v: string; at: number }
 export interface BestEntry { s: number; seed: number; at: number }
 export interface PublicProfile {
   uid: string; nick: string; dna: DNA; xp: number; level: number; title: string;

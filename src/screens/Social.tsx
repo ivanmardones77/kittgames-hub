@@ -4,7 +4,7 @@ import { Swords, Clock, Trophy, Users, Plus, Send, LogOut, Crown, ChevronUp, Che
 import { warView, fetchWar } from '../lib/store';
 import { WAR_CHEST, WAR_CONSOLATION, WAR_PTS } from '../lib/war';
 import { rewardLine } from '../lib/missions';
-import { useStore, challengeViews, gameBoard, leagueBoard, tournamentBoard, clubBoard, enterTournament, claimTournament, claimableTournaments, allClubs, joinClub, createClub, sendChat, clubChat, playerById, getState } from '../lib/store';
+import { useStore, challengeViews, gameBoard, leagueBoard, tournamentBoard, clubBoard, enterTournament, claimTournament, claimableTournaments, allClubs, joinClub, createClub, sendChat, clubChat, playerById, getState, friendsOf, sendMessage, toast } from '../lib/store';
 import { activeTournaments, pastTournaments, Tournament } from '../lib/tournaments';
 import { GAME, PLAYABLES } from '../lib/games';
 import { DIVISIONS, divisionOf } from '../lib/economy';
@@ -200,6 +200,8 @@ function ClubView({ club, rank, lpOf, go }: { club: any; rank: number; lpOf: (u:
   const emotes = w.inv.filter((i) => ITEM[i]?.slot === 'emote');
   const stickers = w.inv.filter((i) => ITEM[i]?.slot === 'sticker');
   const [panel, setPanel] = useState<'frases' | 'emotes' | 'pegatinas'>('frases');
+  const [invite, setInvite] = useState(false);
+  const friends = useStore((s) => friendsOf(s)).filter((f: any) => f.club !== club.id);
   return <>
     <div className="brut hard p-4 mb-4 flex items-center gap-3 text-[#131210]" style={{ background: BG[club.color] }}>
       <div className="w-16 h-16 brut bg-[#FFF6EC] flex items-center justify-center font-display font-black text-4xl">{club.emblem}</div>
@@ -210,6 +212,13 @@ function ClubView({ club, rank, lpOf, go }: { club: any; rank: number; lpOf: (u:
     <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2 mb-4">{club.members.sort((a: any, b: any) => lpOf(b.uid) - lpOf(a.uid)).map((m: any, i: number) => <button key={m.uid} onClick={() => go({ s: 'jugador', p: { uid: m.uid } })} className="flex flex-col items-center w-[62px] shrink-0">
       <div className="relative"><Avatar dna={m.dna} size={52} className="brut" />{i === 0 && <Ico name="crown" size={24} className="absolute -top-3 -right-3" />}</div>
       <span className="mono text-[9px] truncate w-full text-center">{m.nick}</span><span className="mono text-[9px] text-ink2">{lpOf(m.uid)} LP</span></button>)}</div>
+    <Btn kind="ghost" className="w-full mb-4" onClick={() => setInvite(true)}><Users size={16} />Invitar amigos al club</Btn>
+    <Sheet open={invite} onClose={() => setInvite(false)} title="Invitar amigos">
+      {friends.length === 0 ? <Empty>No tienes amigos a quien invitar todavia.</Empty> : <div className="flex flex-col gap-2">{friends.map((f: any) => <div key={f.uid} className="flex items-center gap-2 brut bg-card p-2">
+        <Avatar dna={f.dna} size={36} /><span className="flex-1 font-serif truncate">{f.nick}</span>
+        <Btn kind="ghost" onClick={() => { sendMessage(f.uid, 'club', club.id + '|' + club.name.slice(0, 22)); toast('Invitacion enviada'); }}>Invitar</Btn>
+      </div>)}</div>}
+    </Sheet>
     <H n="C">Chat del club</H>
     <div ref={box} className="brut bg-bg2 h-[280px] overflow-y-auto p-2 flex flex-col gap-2 mb-2">
       {chat.length === 0 && <div className="m-auto font-serif text-ink2">Nadie ha dicho nada aún.</div>}

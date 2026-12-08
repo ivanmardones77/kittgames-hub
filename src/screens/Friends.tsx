@@ -1,11 +1,11 @@
 // AMIGOS Y RIVALES: tu ficha, tu código para compartir, pegar el de un amigo, la lista con quién está activo,
 // el cara a cara de retos con cada uno, el ranking entre amigos y tu gran rival.
 import React, { useEffect, useMemo, useState } from 'react';
-import { Copy, Share2, ClipboardPaste, UserPlus, Swords, Check, ChevronRight, Crown, UserMinus, MessageCircle, Send, Bell, Smile, Zap } from 'lucide-react';
+import { Copy, Share2, ClipboardPaste, UserPlus, Swords, Check, ChevronRight, Crown, UserMinus, MessageCircle, Send, Bell, Smile, Zap, Users } from 'lucide-react';
 import { openDuelSheet, acceptInvite, inviteSeen, INVITE_MS } from '../lib/duel';
 import { GAME_NAME, parseMesa } from '../casino/Invite';
 import { PlayChalButton, BetTag, BetChips } from './Bets';
-import { useStore, friendsOf, myCode, headToHead, findByCode, addFriend, removeFriend, isActive, friendsBoard, bigRival, allPlayers, isFriend, challengeViews, toast, ChalView, FriendMetric, messagesWith, unreadFrom, unreadTotal, openChat, sendMessage, notifPermission, enableNotifications, avisos, playerById, tickNow } from '../lib/store';
+import { useStore, friendsOf, myCode, headToHead, findByCode, addFriend, removeFriend, isActive, friendsBoard, bigRival, allPlayers, isFriend, challengeViews, toast, ChalView, FriendMetric, messagesWith, unreadFrom, unreadTotal, openChat, sendMessage, notifPermission, enableNotifications, avisos, playerById, tickNow, joinClub } from '../lib/store';
 import { FRASES } from '../lib/model';
 import { PublicProfile } from '../lib/model';
 import { fmtCode, parseCode, inviteLink } from '../lib/friends';
@@ -130,6 +130,12 @@ function ChatSheet({ uid, onClose, onRetar }: { uid: string | null; onClose: () 
                 <div className="font-display font-black uppercase text-[14px] leading-tight">{mine ? 'Has retado' : 'Te reta'} · {GAME[gid]?.name || 'juego'}</div>
                 {fresh ? <button onClick={() => { onClose(); acceptInvite(room, gid, { uid: f.uid, nick: f.nick, dna: f.dna, level: f.level }); }} className="mt-1.5 mono text-[11px] bg-accent text-accentInk px-2 py-1 border-2 border-[#FFF6EC]">Entrar al duelo</button> : <div className="mono text-[9px] opacity-70 mt-0.5">{mine ? 'Invitación enviada' : 'Caducado'} · {hora(m.at)}</div>}
               </div>; })()
+            : m.k === 'club'
+            ? (() => { const [cid, cname] = m.v.split('|'); return <div className="brut bg-[#5B21B6] text-[#FFF6EC] px-3 py-2 rounded-2xl max-w-[80%]">
+                <div className="mono text-[9px] text-[#F5C542] flex items-center gap-1"><Users size={11} />INVITACION A CLUB</div>
+                <div className="font-display font-black uppercase text-[14px] leading-tight">{mine ? 'Has invitado a' : 'Te invita a'} · {cname || 'su club'}</div>
+                {!mine ? <button onClick={() => { onClose(); joinClub(cid); }} className="mt-1.5 mono text-[11px] bg-accent text-accentInk px-2 py-1 border-2 border-[#FFF6EC]">Unirme al club</button> : <div className="mono text-[9px] opacity-70 mt-0.5">Invitacion enviada · {hora(m.at)}</div>}
+              </div>; })()
             : m.k === 'sticker'
             ? <div className="flex flex-col items-center"><Sticker id={m.v} size={84} /><span className="mono text-[8px] text-ink2">{hora(m.at)}</span></div>
             : <div className={cx('max-w-[75%] px-3 py-2 rounded-2xl brut', mine ? 'bg-accent text-accentInk rounded-br-sm' : 'bg-card rounded-bl-sm')}>
@@ -235,7 +241,7 @@ function FriendRow({ f, now, go, onRetar }: { f: PublicProfile; now: number; go:
     <button onClick={() => go({ s: 'jugador', p: { uid: f.uid } })} className="flex-1 min-w-0 text-left">
       <div className="font-display font-black truncate leading-tight">{f.nick}{f.bot && <BotTag />}</div>
       <div className="mono text-[10px] text-ink2 mb-1 truncate">{active ? <span className="text-[#16A34A]">● Activo</span> : ago(now, f.updatedAt || 0)} · Nv {f.level}</div>
-      {unread > 0 && last ? <div className={cx('font-serif text-[13px] truncate font-bold')}>{last.k === 'sticker' ? 'Te ha enviado un sticker' : last.k === 'duelo' ? 'Te reta a un duelo en directo' : last.k === 'mesa' ? 'Te invita a su mesa' : last.k === 'cambio' ? 'Te propone un cambio de stickers' : last.k === 'cambio_ok' ? 'Cambio aceptado' : last.k === 'cambio_no' ? 'Cambio rechazado' : last.v}</div> : <H2HChip uid={f.uid} />}
+      {unread > 0 && last ? <div className={cx('font-serif text-[13px] truncate font-bold')}>{last.k === 'sticker' ? 'Te ha enviado un sticker' : last.k === 'duelo' ? 'Te reta a un duelo en directo' : last.k === 'mesa' ? 'Te invita a su mesa' : last.k === 'cambio' ? 'Te propone un cambio de stickers' : last.k === 'cambio_ok' ? 'Cambio aceptado' : last.k === 'cambio_no' ? 'Cambio rechazado' : last.k === 'club' ? 'Te invita a su club' : last.v}</div> : <H2HChip uid={f.uid} />}
     </button>
     {!f.bot && <button onClick={() => openDuelSheet({ uid: f.uid, nick: f.nick, dna: f.dna, level: f.level })} aria-label={`Duelo en directo contra ${f.nick}`} className="w-11 h-11 brut bg-[#F97316] text-white flex items-center justify-center shrink-0 lift"><Zap size={19} /></button>}
     <button onClick={() => openChat(f.uid)} aria-label={`Escribir a ${f.nick}`} className="relative w-11 h-11 brut bg-card flex items-center justify-center shrink-0 lift"><MessageCircle size={19} />{unread > 0 && <span className="absolute -top-2 -right-2 min-w-[20px] h-5 px-1 rounded-full bg-accent text-accentInk mono text-[10px] flex items-center justify-center border-2 border-[#131210]">{unread}</span>}</button>

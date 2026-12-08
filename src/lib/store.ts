@@ -764,7 +764,7 @@ export function markRead(uid: string) {
 export function openChat(uid: string | null) { setState({ chatWith: uid }); if (uid) { markRead(uid); if (state.backend?.dm) pollDm(); } }
 export function sendMessage(to: string, k: DirectMsg['k'], v: string) {
   const me = state.me; if (!me) return;
-  v = v.replace(/[<>]/g, '').trim().slice(0, k === 'texto' ? 160 : String(k).startsWith('cambio') ? 80 : 40); if (!v) return;
+  v = v.replace(/[<>]/g, '').trim().slice(0, k === 'texto' ? 160 : (String(k).startsWith('cambio') || k === 'club') ? 80 : 40); if (!v) return;
   const m: DirectMsg = { id: mkUid('dm_'), from: me.uid, to, k, v, at: Date.now() };
   const b = state.backend;
   if (b?.dm) {
