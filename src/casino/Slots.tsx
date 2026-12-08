@@ -56,35 +56,44 @@ export function Slots({ back }: { back: () => void }) {
   const [big, setBig] = useState(0);
   const [pos, setPos] = useState<number[]>([0, 0, 0, 0, 0]);
   const [nudges, setNudges] = useState(0);
+  const [holds, setHolds] = useState<boolean[]>([false, false, false, false, false]);
+  const [canHold, setCanHold] = useState(false);
   const [pays, setPays] = useState(false);
   const timers = useRef<any[]>([]);
   useEffect(() => () => timers.current.forEach(clearInterval), []);
   const busy = spinning.some(Boolean);
   const spin = () => {
     if (busy) return; if (w.coins < bet) { toast('Te faltan monedas', 'warn'); return; }
-    setRes(null);
-    const idx = Array.from({ length: 5 }, () => Math.floor(Math.random() * STRIP.length));
+    setRes(null); setCanHold(false);
+    const held = holds.slice();
+    const idx = pos.map((pv, r) => (held[r] ? pv : Math.floor(Math.random() * STRIP.length)));
     const final: Sym[][] = idx.map((s) => colAt(s));
-    setPos(idx); setNudges(0);
-    setSpinning([true, true, true, true, true]);
-    const spinningRef = { current: [true, true, true, true, true] };
+    const mask = held.map((h) => !h); const anySpin = mask.some(Boolean);
+    setPos(idx); setNudges(0); setHolds([false, false, false, false, false]);
+    setGrid((g) => g.map((col, r) => (held[r] ? col : final[r])) as Sym[][]);
+    setSpinning(mask);
+    const spinningRef = { current: mask.slice() };
     const anim = setInterval(() => setGrid((g) => g.map((col, r) => (spinningRef.current[r] ? [rand(), rand(), rand()] : col))), 70);
     timers.current.push(anim);
+    let lastD = 0;
     for (let r = 0; r < 5; r++) {
+      if (!mask[r]) continue;
+      const d = 650 + r * 260; lastD = Math.max(lastD, d);
       setTimeout(() => {
         spinningRef.current[r] = false;
         setGrid((g) => g.map((col, i) => (i === r ? final[r] : col)));
         setSpinning((s) => s.map((v, i) => (i === r ? false : v)));
-        if (r === 4) {
-          clearInterval(anim);
-          const e = evalGrid(final, bet / 10);
-          const win = e.jackpot ? Math.max(e.total, bet * 200) : e.total;
-          setRes({ ...e, total: win }); casinoRound('slots', bet, win);
-          if (win >= bet * 10) setBig(win);
-          setNudges(Math.random() < 0.34 ? 1 + Math.floor(Math.random() * 3) : 0);
-        }
-      }, 650 + r * 260);
+      }, d);
     }
+    setTimeout(() => {
+      clearInterval(anim);
+      const e = evalGrid(final, bet / 10);
+      const win = e.jackpot ? Math.max(e.total, bet * 200) : e.total;
+      setRes({ ...e, total: win }); casinoRound('slots', bet, win);
+      if (win >= bet * 10) setBig(win);
+      setNudges(Math.random() < 0.34 ? 1 + Math.floor(Math.random() * 3) : 0);
+      setCanHold(true);
+    }, (anySpin ? lastD : 0) + 180);
   };
   const nudgeReel = (r: number) => {
     if (busy || nudges <= 0) return;
@@ -126,6 +135,7 @@ export function Slots({ back }: { back: () => void }) {
       </FitBox>
       <div className="shrink-0 pt-2 pb-3">
         {nudges > 0 && <div className="mb-2 text-center mono text-[12px] text-[#F5C542] bg-[#131210] rounded-lg py-1.5">AVANCES ×{nudges} · toca un rodillo para avanzarlo</div>}
+        {canHold && !busy && <div className="flex gap-1 mb-2">{holds.map((h, r) => <button key={r} onClick={() => setHolds((hs) => hs.map((v, i) => (i === r ? !v : v)))} className={cx('flex-1 brut py-1.5 mono text-[11px]', h ? 'bg-[#F5C542] text-[#131210]' : 'bg-card')}>{h ? 'FIJO' : 'RETÉN'}</button>)}</div>}
         <div className="flex items-center gap-2 mb-2">
           <div className="flex-1 min-w-0 overflow-x-auto no-scrollbar"><BetPicker value={bet} options={[10, 20, 50, 100, 200]} onChange={setBet} disabled={busy} /></div>
           <button onClick={() => setPays(true)} className="brut bg-card h-10 px-3 mono text-[11px] shrink-0" aria-label="Tabla de premios">PREMIOS</button>
