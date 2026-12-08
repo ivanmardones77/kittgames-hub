@@ -6,16 +6,19 @@
 <body>
 <script>
 // DARDOS KITT — apunta arrastrando (la mira va sobre tu dedo) y suelta para lanzar.
-// La mira oscila un poco: suelta en el momento justo. 9 dardos, suma de puntos. Diana=50, bull=25, anillo triple ×3, doble ×2.
+// RETO: el VIENTO desvia el dardo (flecha arriba) -> compensa la punteria. Clava en el ARO DORADO movil para +40.
+// La mira oscila: suelta en el momento justo. 9 dardos. Diana 50, bull 25, triple x3, doble x2. En duelo/reto ves al rival.
 (function () {
   var K = window.KGH, cv = K.canvas('#2a1a10'), ctx = cv.ctx, W = cv.W, H = cv.H;
   var CX = W / 2, CY = 232, ROUT = 150, LAUNCH_Y = H - 36, DARTS = 9;
   var NUMS = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
   var st, last = 0;
 
+  function newWind() { st.wind = (Math.random() * 2 - 1) * (20 + st.thrown * 2); }
   function reset() {
-    st = { t: 0, acc: 0, thrown: 0, score: 0, darts: [], flying: null, last: null, msg: null, msgT: 0, done: false, combo: 0, best: 0, shake: 0 };
-    ax = CX; ay = CY;
+    st = { t: 0, acc: 0, thrown: 0, score: 0, darts: [], flying: null, last: null, msg: null, msgT: 0, done: false,
+           shake: 0, wind: 0, bonus: { ang: Math.random() * 6.28, r: ROUT * 0.6 }, passed: 0, passMsg: 0, bonusHits: 0 };
+    newWind(); ax = CX; ay = CY;
   }
 
   function scoreAt(x, y) {
@@ -23,14 +26,13 @@
     if (f > 1) return { pts: 0, base: 0, mult: 0, label: 'FUERA' };
     if (f < 0.05) return { pts: 50, base: 50, mult: 1, label: '¡DIANA! 50' };
     if (f < 0.11) return { pts: 25, base: 25, mult: 1, label: 'BULL 25' };
-    var ang = Math.atan2(dy, dx);
-    var a = (ang + Math.PI / 2 + Math.PI * 2) % (Math.PI * 2);
-    var idx = Math.floor(a / (Math.PI * 2 / 20) + 0.5) % 20;
-    var base = NUMS[idx], mult = 1, pre = '';
+    var ang = Math.atan2(dy, dx), a = (ang + Math.PI / 2 + Math.PI * 2) % (Math.PI * 2);
+    var idx = Math.floor(a / (Math.PI * 2 / 20) + 0.5) % 20, base = NUMS[idx], mult = 1, pre = '';
     if (f > 0.88) { mult = 2; pre = 'DOBLE '; }
     else if (f > 0.49 && f < 0.57) { mult = 3; pre = 'TRIPLE '; }
     return { pts: base * mult, base: base, mult: mult, label: pre + base + (mult > 1 ? ' ×' + mult : '') };
   }
+  function bonusPos() { return { x: CX + Math.cos(st.bonus.ang) * st.bonus.r, y: CY + Math.sin(st.bonus.ang) * st.bonus.r }; }
 
   // ---------- control: apuntar + soltar ----------
   var aiming = false, ax = CX, ay = CY;
@@ -40,39 +42,43 @@
   addEventListener('pointermove', function (e) { if (!aiming) return; aimAt(e.clientX, e.clientY); });
   addEventListener('pointerup', function () { if (!aiming || !canThrow()) { aiming = false; return; } aiming = false; launch(); });
   addEventListener('pointercancel', function () { aiming = false; });
-  function sway() { return Math.sin(st.t * 5) * 7; }
+  function sway() { return Math.sin(st.t * 5) * 10; }
   function launch() {
     K.input();
-    var tx = ax + sway() + (Math.random() - 0.5) * 9, ty = ay + (Math.random() - 0.5) * 9;
-    st.flying = { x0: CX, y0: LAUNCH_Y, tx: tx, ty: ty, t: 0 };
+    var tx = ax + sway() + st.wind + (Math.random() - 0.5) * 9, ty = ay + (Math.random() - 0.5) * 9;
+    st.flying = { x0: CX, y0: LAUNCH_Y, ax: ax + sway(), tx: tx, ty: ty, t: 0 };
     K.sfx('drop');
   }
 
   // ---------- simulación ----------
   function sim(dt) {
-    st.t += dt; if (st.msgT > 0) st.msgT -= dt; if (st.shake > 0) st.shake = Math.max(0, st.shake - dt);
+    st.t += dt; if (st.msgT > 0) st.msgT -= dt; if (st.passMsg > 0) st.passMsg -= dt; if (st.shake > 0) st.shake = Math.max(0, st.shake - dt);
+    st.bonus.ang += dt * 1.1;
     if (st.flying) {
       var f = st.flying; f.t += dt * 2.6;
       if (f.t >= 1) {
-        var sc = scoreAt(f.tx, f.ty);
-        st.darts.push({ x: f.tx, y: f.ty }); st.thrown++;
-        if (sc.pts > 0) { st.combo++; } else { st.combo = 0; }
-        var bonus = st.combo >= 3 ? 5 * st.combo : 0;
-        st.score += sc.pts + bonus; if (sc.pts > st.best) st.best = sc.pts;
-        st.last = sc; st.msg = sc.label + (bonus ? '  +' + bonus + ' RACHA' : ''); st.msgT = 1.3;
-        st.flying = null; st.shake = sc.pts >= 40 ? 0.3 : 0.12;
+        var sc = scoreAt(f.tx, f.ty), add = sc.pts, extra = '';
+        var bp = bonusPos();
+        if (Math.hypot(f.tx - bp.x, f.ty - bp.y) < 22) { add += 40; extra = '  +40 BONUS'; st.bonusHits++; st.bonus.ang += 2.1; }
+        st.darts.push({ x: f.tx, y: f.ty }); st.thrown++; st.score += add;
+        st.last = sc; st.msg = sc.label + extra; st.msgT = 1.3; st.shake = add >= 40 ? 0.3 : 0.12;
         K.score(st.score); K.track(st.t, f.tx, f.ty, st.thrown, true);
-        if (sc.pts >= 40) K.sfx('perfect'); else if (sc.pts > 0) K.sfx('coin'); else K.sfx('hit');
-        if (st.thrown >= DARTS) { st.done = true; setTimeout(function () { K.end(st.score, { dardos: st.thrown, mejor: st.best }); }, 1000); }
+        if (add >= 40) K.sfx('perfect'); else if (add > 0) K.sfx('coin'); else K.sfx('hit');
+        st.flying = null; newWind();
+        if (st.thrown >= DARTS) { st.done = true; setTimeout(function () { K.end(st.score, { dardos: st.thrown, bonus: st.bonusHits }); }, 1000); }
       }
     }
+    // rival (fantasma): aviso al superarle
+    var gh = K.ghost;
+    if (gh && !st.passed && gh.s && gh.s.length) { var gs = 0; gh.s.forEach(function (q) { if (q[0] <= st.t * 10) gs = q[1]; }); if (gs > 0 && st.score > gs) { st.passed = 1; st.passMsg = 1.8; } }
   }
 
   // ---------- dibujo ----------
-  function drawDart(x, y, img, sc) {
-    sc = sc || 1; var s = 30 * sc;
-    if (img) { ctx.drawImage(img, x - s / 2, y - s, s, s); }
+  function drawDart(x, y, img, sc, alpha) {
+    sc = sc || 1; var s = 30 * sc; if (alpha != null) ctx.globalAlpha = alpha;
+    if (img) ctx.drawImage(img, x - s / 2, y - s, s, s);
     else { ctx.save(); ctx.translate(x, y); ctx.fillStyle = '#E5391B'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-5, -14); ctx.lineTo(5, -14); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#BBB'; ctx.fillRect(-1.5, -26, 3, 14); ctx.restore(); }
+    ctx.globalAlpha = 1;
   }
   function drawReticle(x, y) {
     ctx.save(); ctx.strokeStyle = 'rgba(255,246,236,.92)'; ctx.lineWidth = 2.5;
@@ -80,6 +86,21 @@
     ctx.beginPath(); ctx.moveTo(x - 24, y); ctx.lineTo(x - 7, y); ctx.moveTo(x + 7, y); ctx.lineTo(x + 24, y);
     ctx.moveTo(x, y - 24); ctx.lineTo(x, y - 7); ctx.moveTo(x, y + 7); ctx.lineTo(x, y + 24); ctx.stroke();
     ctx.fillStyle = '#E5391B'; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill(); ctx.restore();
+  }
+  function drawBonus() {
+    var bp = bonusPos(), pr = 15 + Math.sin(st.t * 6) * 3;
+    ctx.save(); ctx.strokeStyle = '#F5C542'; ctx.lineWidth = 4; ctx.shadowColor = '#F5C542'; ctx.shadowBlur = 12;
+    ctx.beginPath(); ctx.arc(bp.x, bp.y, pr, 0, 7); ctx.stroke();
+    ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(245,197,66,.9)'; ctx.font = '900 11px Archivo, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('×', bp.x, bp.y + 4); ctx.restore();
+  }
+  function drawWind() {
+    var mag = Math.abs(st.wind), dir = st.wind >= 0 ? 1 : -1, len = Math.min(44, mag * 1.1);
+    var y = 104, x0 = W / 2 - dir * 36;
+    ctx.save(); ctx.strokeStyle = mag > 30 ? '#F87171' : '#BBF7D0'; ctx.fillStyle = ctx.strokeStyle; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x0 + dir * len, y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x0 + dir * len, y); ctx.lineTo(x0 + dir * (len - 9), y - 6); ctx.lineTo(x0 + dir * (len - 9), y + 6); ctx.closePath(); ctx.fill();
+    ctx.restore(); K.text(ctx, 'VIENTO', W / 2, y - 14, 11, '#FDE68A');
   }
   function drawBoardFallback() {
     ctx.fillStyle = '#1a1a2e'; ctx.beginPath(); ctx.arc(CX, CY, ROUT, 0, 7); ctx.fill();
@@ -96,20 +117,26 @@
     var bd = K.img('art.dt_board');
     if (bd) ctx.drawImage(bd, CX - ROUT - 10, CY - ROUT - 10, (ROUT + 10) * 2, (ROUT + 10) * 2); else drawBoardFallback();
     var dimg = K.img('art.dt_dart');
+    // dardos del rival (fantasma)
+    var gh = K.ghost;
+    if (gh && gh.f) { for (var i = 0; i < gh.f.length; i++) { var fr = gh.f[i]; if (fr[0] <= st.t * 10) drawDart(fr[1], fr[2], dimg, 0.8, 0.4); } }
+    drawBonus();
     st.darts.forEach(function (d) { drawDart(d.x, d.y, dimg, 0.85); });
-    if (st.flying) { var f = st.flying, k = Math.min(1, f.t); var x = f.x0 + (f.tx - f.x0) * k, y = f.y0 + (f.ty - f.y0) * k - Math.sin(k * Math.PI) * 70; drawDart(x, y, dimg, 1.6 - k * 0.75); }
-    if (aiming && canThrow()) { drawReticle(ax + sway(), ay); }
+    if (st.flying) { var f = st.flying, k = Math.min(1, f.t); var x = f.ax + (f.tx - f.ax) * k + (f.x0 - f.ax) * (1 - k), y = f.y0 + (f.ty - f.y0) * k - Math.sin(k * Math.PI) * 70; drawDart(x, y, dimg, 1.6 - k * 0.75); }
+    if (aiming && canThrow()) drawReticle(ax + sway(), ay);
     // HUD
-    ctx.fillStyle = 'rgba(12,8,4,.45)'; ctx.fillRect(0, 0, W, 86);
+    ctx.fillStyle = 'rgba(12,8,4,.45)'; ctx.fillRect(0, 0, W, 90);
     K.text(ctx, String(st.score), W / 2, 40, 42, '#FFF6EC');
-    K.text(ctx, 'DARDOS ' + (DARTS - st.thrown), 64, 70, 14, '#FDE68A');
-    if (st.last) K.text(ctx, 'ÚLTIMO ' + st.last.pts, W - 64, 70, 13, '#BBF7D0');
-    if (st.combo >= 3) K.text(ctx, 'RACHA ×' + st.combo, W / 2, 70, 13, '#F5C542');
-    if (st.msgT > 0) K.text(ctx, st.msg, W / 2, CY + ROUT + 54, 24, '#FDE68A');
-    if (st.t < 4.5 && st.thrown === 0 && !aiming) K.text(ctx, 'ARRASTRA PARA APUNTAR · SUELTA PARA LANZAR', W / 2, H - 28, 12, '#FFF6EC');
+    K.text(ctx, 'DARDOS ' + (DARTS - st.thrown), 58, 70, 14, '#FDE68A');
+    if (st.last) K.text(ctx, 'ÚLTIMO ' + st.last.pts, W - 58, 70, 13, '#BBF7D0');
+    if (!st.flying && !st.done) drawWind();
+    if (gh && gh.s && gh.s.length) { var gs2 = 0; gh.s.forEach(function (q) { if (q[0] <= st.t * 10) gs2 = q[1]; }); K.text(ctx, (gh.nick || 'RIVAL') + ' ' + gs2, W / 2, 128, 12, '#0EA5B7'); }
+    if (st.passMsg > 0) K.text(ctx, '¡SUPERAS A ' + (gh && gh.nick || 'RIVAL') + '!', W / 2, 150, 15, '#F5C542');
+    if (st.msgT > 0) K.text(ctx, st.msg, W / 2, CY + ROUT + 52, 23, '#FDE68A');
+    if (st.t < 5 && st.thrown === 0 && !aiming) K.text(ctx, 'ARRASTRA PARA APUNTAR · SUELTA · OJO AL VIENTO', W / 2, H - 26, 12, '#FFF6EC');
     if (st.done) { ctx.fillStyle = 'rgba(12,8,4,.6)'; ctx.fillRect(0, CY - 40, W, 96); K.text(ctx, '¡FIN! ' + st.score + ' PTS', W / 2, CY + 8, 30, '#F5C542'); }
     // portada
-    if (!K.t0) { ctx.fillStyle = '#2a1a10'; ctx.fillRect(0, 0, W, H); if (pub) ctx.drawImage(pub, 0, 0, W, H); if (bd) ctx.drawImage(bd, CX - ROUT, CY - ROUT, ROUT * 2, ROUT * 2); K.text(ctx, 'DARDOS KITT', W / 2, H - 74, 26, '#FFF6EC'); K.text(ctx, 'Pub · 9 dardos', W / 2, H - 46, 13, '#FDE68A'); }
+    if (!K.t0) { ctx.fillStyle = '#2a1a10'; ctx.fillRect(0, 0, W, H); if (pub) ctx.drawImage(pub, 0, 0, W, H); if (bd) ctx.drawImage(bd, CX - ROUT, CY - ROUT, ROUT * 2, ROUT * 2); K.text(ctx, 'DARDOS KITT', W / 2, H - 74, 26, '#FFF6EC'); K.text(ctx, 'Pub · 9 dardos · viento y aro bonus', W / 2, H - 46, 12, '#FDE68A'); }
     ctx.restore();
     cv.end();
   }
